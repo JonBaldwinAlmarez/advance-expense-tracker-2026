@@ -3,6 +3,7 @@ import cors from "cors";
 import "dotenv";
 import { connectDB } from "./config/db.js";
 import userRouter from "./routes/userRoutes.js";
+import incomeRouter from "./routes/incomeRoute.js";
 
 const app = express();
 const port = 4000;
@@ -16,6 +17,7 @@ connectDB();
 
 // routes
 app.use("/api/user", userRouter);
+app.use("/api/income", incomeRouter);
 
 app.get("/", (req: Request, res: Response) => {
   res.send("api is working");
