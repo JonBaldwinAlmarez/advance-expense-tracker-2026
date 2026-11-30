@@ -13,8 +13,8 @@ type AuthErrorResponse = {
 };
 
 export default async function authMiddleware(
-  req: AuthRequest<any, AuthErrorResponse>, // 1st: the request
-  res: Response<AuthErrorResponse>, // 2nd: the response
+  req: AuthRequest,
+  res: Response,
   next: NextFunction, // 3rd: next
 ): Promise<Response<AuthErrorResponse> | void> {
   // 1. Read the token from the Authorization header ("Bearer <token>")
