@@ -1,7 +1,7 @@
 import mongoose, { Schema, Types } from "mongoose";
 
 // Shape of an income document in MongoDB
-export type Expense = {
+export type IExpense = {
   description: string;
   amount: number;
   category: string;
