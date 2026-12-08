@@ -255,3 +255,53 @@ export async function downloadExpenseExcel(
       .json({ success: false, message: "Internal server error" });
   }
 }
+
+// GET /api/expense/overview?range=monthly
+export async function getExpenseOverview(
+  req: AuthRequest<{}, OverviewResponse>,
+  res: Response<OverviewResponse>,
+): Promise<Response<OverviewResponse>> {
+  // User validation
+  const userId = req.user?.id;
+  if (!userId) {
+    return res.status(401).json({ success: false, message: "Not authorized" });
+  }
+
+  // req.query values can be a string, array, or object, so narrow to a string
+  const range: string =
+    typeof req.query.range === "string" ? req.query.range : "monthly";
+
+  try {
+    // Start and end dates for the requested period
+    const { start, end } = getDateRange(range);
+
+    const expenses = await expenseModel
+      .find({ userId, date: { $gte: start, $lte: end } })
+      .sort({ date: -1 });
+
+    // Totals and averages for the period
+    const totalExpense = expenses.reduce((acc, cur) => acc + cur.amount, 0);
+    const numberOfTransactions = expenses.length;
+    const averageExpense =
+      numberOfTransactions > 0 ? totalExpense / numberOfTransactions : 0;
+
+    // The 5 most recent transactions
+    const recentTransactions = expenses.slice(0, 5);
+
+    return res.json({
+      success: true,
+      data: {
+        totalExpense,
+        averageExpense,
+        numberOfTransactions,
+        recentTransactions,
+        range,
+      },
+    });
+  } catch (error) {
+    console.error("getExpenseOverview error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
