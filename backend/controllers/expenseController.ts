@@ -98,3 +98,160 @@ export async function addExpense(
       .json({ success: false, message: "Internal server error" });
   }
 }
+
+// GET /api/expense/get  (all expenses for the logged-in user, newest first)
+export async function getAllExpense(
+  req: AuthRequest<{}, IExpense[] | ErrorResponse>,
+  res: Response<IExpense[] | ErrorResponse>,
+): Promise<Response<IExpense[] | ErrorResponse>> {
+  // Get user ID
+  const userId = req.user?.id;
+
+  // Check user ID
+  if (!userId) {
+    return res.status(401).json({ success: false, message: "Not authorized" });
+  }
+
+  try {
+    const expense = await expenseModel.find({ userId }).sort({ date: -1 });
+    return res.json(expense);
+  } catch (error) {
+    console.error("getAllExpense error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+// PUT /api/expense/update/:id
+export async function updateExpense(
+  req: AuthRequest<IdParams, UpdateExpenseResponse, UpdateExpenseBody>,
+  res: Response<UpdateExpenseResponse>,
+): Promise<Response<UpdateExpenseResponse>> {
+  const userId = req.user?.id;
+
+  // Check user ID
+  if (!userId) {
+    return res.status(401).json({ success: false, message: "Not authorized" });
+  }
+
+  const { id } = req.params;
+  const { description, amount } = req.body;
+
+  try {
+    // Match both the id AND the owner, so users can only edit their own expenses
+    const updatedExpense = await expenseModel.findOneAndUpdate(
+      { _id: id, userId },
+      { description, amount },
+      { new: true, runValidators: true },
+    );
+
+    // null means no expense matched this id for this user
+    if (!updatedExpense) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
+    return res.json({
+      success: true,
+      message: "Expense has been updated",
+      data: updatedExpense,
+    });
+  } catch (error) {
+    console.error("updateExpense error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+// DELETE /api/expense/delete/:id
+export async function deleteExpense(
+  req: AuthRequest<IdParams, BasicResponse>,
+  res: Response<BasicResponse>,
+): Promise<Response<BasicResponse>> {
+  // Get user ID and check
+  const userId = req.user?.id;
+  if (!userId) {
+    return res.status(401).json({ success: false, message: "Not authorized" });
+  }
+
+  try {
+    // Only delete the expense if it belongs to the logged-in user
+    const expense = await expenseModel.findOneAndDelete({
+      _id: req.params.id,
+      userId,
+    });
+    // Validate Expense
+    if (!expense) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
+    // Return message
+
+    return res.json({
+      success: true,
+      message: "Expense deleted successfully!",
+    });
+  } catch (error) {
+    // Catch error
+    console.error("deleteExpense error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
+
+// GET /api/expense/download  (Excel file of the user's expenses)
+
+export async function downloadExpenseExcel(
+  req: AuthRequest,
+  res: Response,
+): Promise<Response | void> {
+  // User validation
+  const userId = req.user?.id;
+  if (!userId) {
+    return res.status(401).json({ success: false, message: "Not authorized" });
+  }
+  try {
+    const expense = await expenseModel.find({ userId }).sort({ date: -1 });
+
+    // Plain rows for the spreadsheet
+    const plainData = expense.map((exp) => ({
+      Description: exp.description,
+      Amount: exp.amount,
+      Category: exp.category,
+      Date: exp.date.toLocaleDateString(),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(plainData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Expenses");
+
+    // Build the file in memory so users never share a file on disk
+    const buffer = XLSX.write(workbook, {
+      type: "buffer",
+      bookType: "xlsx",
+    }) as Buffer;
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="expense_details.xlsx"',
+    );
+
+    return res.send(buffer);
+  } catch (error) {
+    console.error("downloadExpenseExcel error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+}
