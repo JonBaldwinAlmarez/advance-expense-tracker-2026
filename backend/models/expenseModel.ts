@@ -10,7 +10,7 @@ export type IExpense = {
   type: "expense";
 };
 
-const expenseSchema = new Schema<Expense>(
+const expenseSchema = new Schema<IExpense>(
   {
     description: { type: String, required: true },
     amount: { type: Number, required: true },
@@ -26,6 +26,6 @@ const expenseSchema = new Schema<Expense>(
   { timestamps: true },
 );
 
-const expenseModel = mongoose.model<Expense>("expense", expenseSchema);
+const expenseModel = mongoose.model<IExpense>("expense", expenseSchema);
 
 export default expenseModel;
