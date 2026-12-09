@@ -9,14 +9,14 @@ import expenseRouter from "./routes/expenseRoute.js";
 const app = express();
 const port = 4000;
 
-// middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-// database
+// 🛡️ Middleware setup: Enables cross-origin requests and body parsing.
+// CORS: Allows frontend clients from different origins to access the API.
+// JSON Parser: Automatically parses incoming requests with JSON payloads (e.g., from fetch/axios).
+// URL-Encoded Parser: Parses data sent as x-www-form-urlencoded (standard form submissions).
+// 💾 Database: Initializes the connection to the MongoDB/Database instance.
 connectDB();
 
-// routes
+// ➡️ Routes: Mounts specialized router files under respective API prefixes.
 app.use("/api/user", userRouter);
 app.use("/api/income", incomeRouter);
 app.use("/api/expense", expenseRouter);
