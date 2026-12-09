@@ -16,6 +16,9 @@ const port = 4000;
 // 💾 Database: Initializes the connection to the MongoDB/Database instance.
 connectDB();
 
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
 // ➡️ Routes: Mounts specialized router files under respective API prefixes.
 app.use("/api/user", userRouter);
 app.use("/api/income", incomeRouter);
