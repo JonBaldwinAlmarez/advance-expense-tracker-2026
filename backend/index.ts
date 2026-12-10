@@ -5,7 +5,7 @@ import { connectDB } from "./config/db.js";
 import userRouter from "./routes/userRoutes.js";
 import incomeRouter from "./routes/incomeRoute.js";
 import expenseRouter from "./routes/expenseRoute.js";
-import dashboardRouter from "./routes/dashBoardRoute.js";
+import dashboardRouter from "./routes/dashboardRoute.js";
 
 const app = express();
 const port = 4000;
@@ -24,7 +24,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/api/user", userRouter);
 app.use("/api/income", incomeRouter);
 app.use("/api/expense", expenseRouter);
-app.use("/api/daashboard", dashboardRouter);
+app.use("/api/dashboard", dashboardRouter);
 
 app.get("/", (req: Request, res: Response) => {
   res.send("api is working");
