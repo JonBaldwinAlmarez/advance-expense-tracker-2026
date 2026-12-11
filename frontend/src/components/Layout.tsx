@@ -3,6 +3,7 @@ import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
 import { styles } from "../assets/dummyStyles";
 import type { User } from "../types/user";
+import { useState } from "react";
 
 /* ---------- Types ---------- */
 // Props passed in by App
@@ -12,16 +13,23 @@ type LayoutProps = {
 };
 
 export default function Layout({ onLogout, user }: LayoutProps) {
+  // true when the sidebar is shrunk to icons only
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+
   return (
     <div className={styles.layout.root}>
       {/* Top bar: logo, user menu, logout */}
       <Navbar user={user} onLogout={onLogout} />
 
       {/* Side menu */}
-      <Sidebar />
+      <Sidebar
+        user={user}
+        isSidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+      />
 
       {/* The current page (Dashboard, etc.) is rendered here */}
-      <main>
+      <main className={styles.layout.mainContainer(sidebarCollapsed)}>
         <Outlet />
       </main>
     </div>
