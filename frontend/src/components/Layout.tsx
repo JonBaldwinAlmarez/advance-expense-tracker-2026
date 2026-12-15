@@ -26,6 +26,7 @@ export default function Layout({ onLogout, user }: LayoutProps) {
         user={user}
         isSidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
+        onLogout={onLogout}
       />
 
       {/* The current page (Dashboard, etc.) is rendered here */}
