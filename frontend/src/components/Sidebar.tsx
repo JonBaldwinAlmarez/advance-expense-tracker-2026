@@ -247,6 +247,49 @@ export default function Sidebar({ user, isCollapsed, setIsCollapsed }) {
                     <X size={24} className="text-gray-600" />
                   </button>
                 </div>
+                <div className="flex-1 overflow-auto opacity-40">
+                  <ul className={sidebarStyles.mobileMenuList}>
+                    {MENU_ITEMS.map(({ text, path, icon }) => (
+                      <motion.li key={text} whileTap={{ scale: 0.98 }}>
+                        <Link
+                          to={path}
+                          onClick={() => setMobileOpen(false)}
+                          className={cn(
+                            sidebarStyles.mobileMenuItem.base,
+                            pathname === path
+                              ? sidebarStyles.mobileMenuItem.active
+                              : sidebarStyles.mobileMenuItem.inactive,
+                          )}>
+                          <span
+                            className={
+                              pathname === path
+                                ? sidebarStyles.menuIcon.active
+                                : sidebarStyles.menuIcon.inactive
+                            }>
+                            {icon}
+                          </span>
+                          <span>{text}</span>
+                        </Link>
+                      </motion.li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className={sidebarStyles.mobileFooter}>
+                  <Link
+                    onClick={() => setMobileOpen(false)}
+                    to="https://www.youtube.com/"
+                    className={sidebarStyles.mobileFooterLink}>
+                    <HelpCircle size={20} className="text-gray-500" />
+                    <span>Support</span>
+                  </Link>
+                  <button
+                    onClick={handleLogout}
+                    className={sidebarStyles.mobileLogoutButton}>
+                    <LogOut size={20} className="text-gray-500" />
+                    <span>Logout</span>
+                  </button>
+                </div>
               </div>
             </motion.div>
           </motion.div>
