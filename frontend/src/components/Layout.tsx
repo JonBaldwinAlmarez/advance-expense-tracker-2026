@@ -29,6 +29,15 @@ export default function Layout({ onLogout, user }: LayoutProps) {
         onLogout={onLogout}
       />
 
+      <div className={styles.layout.mainContainer(sidebarCollapsed)}>
+        <div className={styles.header.container}>
+          <div>
+            <h1 className={styles.header.title}>Dashboard</h1>
+            <p className={styles.header.subtitle}>Welcome Back!</p>
+          </div>
+        </div>
+      </div>
+
       {/* The current page (Dashboard, etc.) is rendered here */}
       <main className={styles.layout.mainContainer(sidebarCollapsed)}>
         <Outlet />
