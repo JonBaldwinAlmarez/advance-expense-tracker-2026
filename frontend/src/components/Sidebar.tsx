@@ -230,7 +230,24 @@ export default function Sidebar({ user, isCollapsed, setIsCollapsed }) {
                 damping: 25,
                 stiffness: 200,
               }}>
-              <div></div>
+              <div className="flex flex-col relative h-full">
+                <div className={sidebarStyles.mobileHeader}>
+                  <div className={sidebarStyles.mobileUserContainer}>
+                    <div className={sidebarStyles.userInitials.base}>
+                      {initial}
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-gray-700">
+                        {username}
+                      </h2>
+                      <p className="text-sm text-gray-700">{email}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setMobileOpen(false)}>
+                    <X size={24} className="text-gray-600" />
+                  </button>
+                </div>
+              </div>
             </motion.div>
           </motion.div>
         )}
