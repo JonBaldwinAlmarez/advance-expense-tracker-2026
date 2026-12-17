@@ -177,6 +177,21 @@ export default function Login({
                 </button>
               </div>
             </div>
+
+            <div className={loginStyles.checkboxContainer}>
+              <input
+                type="checkbox"
+                id="remember"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className={loginStyles.checkbox}
+                placeholder="example@something.com"
+                required
+              />
+              <label htmlFor="remember" className={loginStyles.checkboxLabel}>
+                Remember Me
+              </label>
+            </div>
           </form>
         </div>
       </div>
