@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { loginStyles } from "../assets/dummyStyles";
-import { User } from "lucide-react";
+import { Eye, EyeOffIcon, Lock, Mail, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 
@@ -23,6 +23,79 @@ export default function Login({
     const res = await axios.get(`${API_URL}/api/user/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
+
+    return res.data;
+  };
+
+  const persistAuth = (profile, token) => {
+    const storage = rememberMe ? localStorage : sessionStorage;
+
+    try {
+      if (token) storage.setItem("token", token);
+      if (profile) storage.setItem("user", JSON.stringify(profile));
+    } catch (error) {
+      console.error("Storage error", error);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsloading(true);
+    setError("");
+
+    try {
+      const res = await axios.post(
+        `${API_URL}/api/user/login`,
+        { email, password },
+        { headers: { "Content-type": "application/json" } },
+      );
+
+      const data = res.data || {};
+      const token = data.token || null;
+
+      let profile = data.user ?? null;
+      if (!profile) {
+        const copy = { ...data };
+        delete copy.token;
+        delete copy.user;
+
+        if (Object.keys(copy).length) {
+          profile = copy;
+        }
+      }
+
+      if (!profile && token) {
+        try {
+          profile = await fetchProfile(token);
+        } catch (fetchError) {
+          console.warn("Could not fetch profile after login: ", fetchError);
+          profile = email;
+        }
+      }
+
+      if (!profile) profile = email;
+
+      if (typeof onLogin === "function") {
+        try {
+          onLogin(profile, rememberMe, token);
+        } catch (error) {
+          console.error("Call error ", error);
+          navigate("/");
+        }
+      } else {
+        navigate("/");
+      }
+      setPassword("");
+    } catch (err) {
+      console.error("Login error:", err?.response || err);
+      const serverMsg =
+        err.response?.data?.message ||
+        (err.response?.data ? JSON.stringify(err.response.data) : null) ||
+        err.message ||
+        "Login failed";
+      setError(serverMsg);
+    } finally {
+    }
   };
 
   return (
@@ -37,6 +110,74 @@ export default function Login({
             {" "}
             Sign in to you expense tracker acount
           </p>
+        </div>
+        <div className={loginStyles.formContainer}>
+          {error && (
+            <div className={loginStyles.errorContainer}>
+              <div className={loginStyles.errorIcon}>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4"
+                  viewBox="0 0 20 20"
+                  fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </div>
+              <span className={loginStyles.errorText}>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit}>
+            <div className="mb-6">
+              <label htmlFor="email">Email address</label>
+              <div className={loginStyles.inputContainer}>
+                <div className={loginStyles.inputIcon}>
+                  <Mail className="w-5 h-5" />
+                </div>
+                <input
+                  type="email"
+                  id="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={loginStyles.input}
+                  placeholder="example@something.com"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <label htmlFor="password">Password</label>
+              <div className={loginStyles.inputContainer}>
+                <div className={loginStyles.inputIcon}>
+                  <Lock className="w-5 h-5" />
+                </div>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  id="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={loginStyles.passwordInput}
+                  placeholder="password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!setShowPassword)}
+                  className={loginStyles.passwordToggle}>
+                  {showPassword ? (
+                    <EyeOffIcon className="w-5 h-5" />
+                  ) : (
+                    <Eye className="w-5 h-5" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       </div>
     </div>
