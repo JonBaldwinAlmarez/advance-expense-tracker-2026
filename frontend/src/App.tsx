@@ -6,61 +6,109 @@ import type { User } from "./types/user";
 import Login from "./components/Login";
 
 function App() {
-  // null means "not logged in"
+  // Stores the currently logged-in user.
+  // null means the user is not logged in.
   const [user, setUser] = useState<User | null>(null);
+
+  // Stores the authentication token returned by the API.
   const [token, setToken] = useState<string | null>(null);
 
-  // useNavigate must be CALLED to get the navigate function
+  // Gets the navigate function for redirecting between pages.
   const navigate = useNavigate();
 
-  // Removes saved login data from both storages and resets the state
+  // Removes authentication data from both storages and resets the state.
   const clearAuth = (): void => {
     try {
       localStorage.removeItem("user");
       localStorage.removeItem("token");
+
       sessionStorage.removeItem("user");
       sessionStorage.removeItem("token");
     } catch (error) {
       console.error("clearAuth Error:", error);
     }
+
+    // Reset authentication state.
     setUser(null);
     setToken(null);
   };
 
-  const persistAuth = (userObj, tokenStr, remember = false) => {
+  // Saves user information and token depending on the Remember Me option.
+  const persistAuth = (
+    userObj: User | null,
+    tokenStr: string | null,
+    remember: boolean = false,
+  ): void => {
     try {
       if (remember) {
-        if (userObj) localStorage.setItem("user", JSON.stringify(userObj));
-        if (tokenStr) localStorage.setItem("token", tokenStr);
+        // Save login information even after closing the browser.
+        if (userObj) {
+          localStorage.setItem("user", JSON.stringify(userObj));
+        }
+
+        if (tokenStr) {
+          localStorage.setItem("token", tokenStr);
+        }
+
+        // Remove previous session-based login information.
         sessionStorage.removeItem("user");
         sessionStorage.removeItem("token");
       } else {
-        if (userObj) sessionStorage.setItem("user", JSON.stringify(userObj));
-        if (tokenStr) sessionStorage.setItem("token", tokenStr);
+        // Save login information only for the current browser session.
+        if (userObj) {
+          sessionStorage.setItem("user", JSON.stringify(userObj));
+        }
+
+        if (tokenStr) {
+          sessionStorage.setItem("token", tokenStr);
+        }
+
+        // Remove previous persistent login information.
         localStorage.removeItem("user");
         localStorage.removeItem("token");
       }
-      setUser(userObj || null);
-      setToken(tokenStr || null);
-    } catch (err) {
-      console.error("persistAuth error:", err);
+
+      // Update the application's authentication state.
+      setUser(userObj);
+      setToken(tokenStr);
+    } catch (error) {
+      console.error("persistAuth Error:", error);
     }
   };
 
-  // Clears the login data and sends the user to the login page
+  // Clears authentication data and redirects the user to the login page.
   const handleLogout = (): void => {
     clearAuth();
     navigate("/login");
   };
 
-  const handleLogin = (userData, remember = false, tokenFromApi = null) => {
-    persistAuth(userData, remember, tokenFromApi);
+  // Handles successful account registration.
+  const handleSignup = (
+    userData: User,
+    remember: boolean = false,
+    tokenFromApi: string | null = null,
+  ): void => {
+    persistAuth(userData, tokenFromApi, remember);
+    navigate("/");
+  };
+
+  // Handles successful login.
+  const handleLogin = (
+    userData: User,
+    remember: boolean = false,
+    tokenFromApi: string | null = null,
+  ): void => {
+    persistAuth(userData, tokenFromApi, remember);
+    navigate("/");
   };
 
   return (
     <Routes>
-      {/* Layout wraps every page inside it (navbar, sidebar, etc.) */}
+      {/* Login and signup pages are accessible without the main layout. */}
       <Route path="/login" element={<Login onLogin={handleLogin} />} />
+      <Route path="/signup" element={<Login onSignup={handleSignup} />} />
+
+      {/* Layout wraps protected/main application pages. */}
       <Route element={<Layout user={user} onLogout={handleLogout} />}>
         <Route path="/" element={<Dashbroard />} />
       </Route>
