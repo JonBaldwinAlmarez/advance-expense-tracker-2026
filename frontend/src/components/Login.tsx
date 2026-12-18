@@ -1,117 +1,136 @@
-import React, { useState } from "react";
-import { loginStyles } from "../assets/dummyStyles";
-import { Eye, EyeOffIcon, Lock, Mail, User } from "lucide-react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { Eye, EyeOffIcon, Lock, Mail, User as UserIcon } from "lucide-react";
+import { loginStyles } from "../assets/dummyStyles";
+import { BASE_URL } from "../config/api";
+import type { User } from "../types/user";
 
-export default function Login({
-  onLogin,
-  API_URL = "http://localhost:4000/api",
-}) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
-  const [error, setError] = useState("");
-  const [isLoading, setIsloading] = useState(false);
+/* ---------- Types ---------- */
+
+// Props passed in by the parent (App)
+type LoginProps = {
+  // Called after a successful login so the app can store the user in state
+  onLogin?: (user: User, rememberMe: boolean, token: string) => void;
+  // Base address of the API, without a trailing slash (e.g. .../api)
+  API_URL?: string;
+};
+
+// Response from POST /user/login
+type LoginResponse = {
+  success: boolean;
+  message?: string;
+  user?: User;
+  token?: string;
+};
+
+// Response from GET /user/me
+type MeResponse = {
+  success: boolean;
+  message?: string;
+  user?: User;
+};
+
+export default function Login({ onLogin, API_URL = BASE_URL }: LoginProps) {
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [rememberMe, setRememberMe] = useState<boolean>(false);
+  const [error, setError] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const navigate = useNavigate();
 
-  // to fetch profile
-  const fetchProfile = async (token) => {
-    if (!token) return null;
-
-    const res = await axios.get(`${API_URL}/api/user/me`, {
+  // Loads the logged-in user's profile (used when login didn't return one).
+  // The /me endpoint answers { success, user }, so we return its .user field.
+  const fetchProfile = async (token: string): Promise<User | null> => {
+    const res = await axios.get<MeResponse>(`${API_URL}/user/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-
-    return res.data;
+    return res.data.user ?? null;
   };
 
-  const persistAuth = (profile, token) => {
+  // Saves the login: localStorage if "Remember me" is ticked (survives closing
+  // the browser), otherwise sessionStorage (cleared when the tab closes)
+  const persistAuth = (user: User, token: string): void => {
     const storage = rememberMe ? localStorage : sessionStorage;
+    const other = rememberMe ? sessionStorage : localStorage;
 
     try {
-      if (token) storage.setItem("token", token);
-      if (profile) storage.setItem("user", JSON.stringify(profile));
-    } catch (error) {
-      console.error("Storage error", error);
+      // Remove any older login from the other storage so they can't conflict
+      other.removeItem("token");
+      other.removeItem("user");
+
+      storage.setItem("token", token);
+      storage.setItem("user", JSON.stringify(user));
+    } catch (storageError) {
+      console.error("Storage error", storageError);
     }
   };
 
-  const handleSubmit = async (e) => {
+  // Turns any error into a short message the user can read
+  const getErrorMessage = (err: unknown): string => {
+    if (axios.isAxiosError<{ message?: string }>(err)) {
+      return err.response?.data?.message ?? err.message ?? "Login failed";
+    }
+    return err instanceof Error ? err.message : "Login failed";
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
-    setIsloading(true);
+    setIsLoading(true);
     setError("");
 
     try {
-      const res = await axios.post(
-        `${API_URL}/api/user/login`,
-        { email, password },
-        { headers: { "Content-type": "application/json" } },
-      );
+      // 1. Send the credentials (axios sets the JSON content type itself)
+      const res = await axios.post<LoginResponse>(`${API_URL}/user/login`, {
+        email: email.trim(),
+        password,
+      });
 
-      const data = res.data || {};
-      const token = data.token || null;
+      const { token, user } = res.data;
 
-      let profile = data.user ?? null;
-      if (!profile) {
-        const copy = { ...data };
-        delete copy.token;
-        delete copy.user;
+      // 2. Use the user from the response, or load it with the token
+      const profile: User | null =
+        user ?? (token ? await fetchProfile(token) : null);
 
-        if (Object.keys(copy).length) {
-          profile = copy;
-        }
+      if (!token || !profile) {
+        setError("Unexpected response from the server");
+        return;
       }
 
-      if (!profile && token) {
-        try {
-          profile = await fetchProfile(token);
-        } catch (fetchError) {
-          console.warn("Could not fetch profile after login: ", fetchError);
-          profile = email;
-        }
-      }
+      // 3. Save the login, tell the app, and go to the dashboard
+      persistAuth(profile, token);
+      onLogin?.(profile, rememberMe, token);
+      navigate("/");
 
-      if (!profile) profile = email;
-
-      if (typeof onLogin === "function") {
-        try {
-          onLogin(profile, rememberMe, token);
-        } catch (error) {
-          console.error("Call error ", error);
-          navigate("/");
-        }
-      } else {
-        navigate("/");
-      }
+      // 4. Never keep the password in memory longer than needed
       setPassword("");
     } catch (err) {
-      console.error("Login error:", err?.response || err);
-      const serverMsg =
-        err.response?.data?.message ||
-        (err.response?.data ? JSON.stringify(err.response.data) : null) ||
-        err.message ||
-        "Login failed";
-      setError(serverMsg);
+      console.error("Login error:", err);
+      setError(getErrorMessage(err));
     } finally {
+      // Always re-enable the button, even after an error
+      setIsLoading(false);
     }
   };
 
   return (
     <div className={loginStyles.pageContainer}>
       <div className={loginStyles.cardContainer}>
+        {/* Header */}
         <div className={loginStyles.header}>
           <div className={loginStyles.avatar}>
-            <User className="w-10 h-10 text-white" />
+            <UserIcon className="w-10 h-10 text-white" />
           </div>
           <h1 className={loginStyles.headerTitle}>Welcome!!!</h1>
           <p className={loginStyles.headerSubtitle}>
-            {" "}
-            Sign in to you expense tracker acount
+            Sign in to your expense tracker account
           </p>
         </div>
+
         <div className={loginStyles.formContainer}>
+          {/* Error message */}
           {error && (
             <div className={loginStyles.errorContainer}>
               <div className={loginStyles.errorIcon}>
@@ -132,8 +151,11 @@ export default function Login({
           )}
 
           <form onSubmit={handleSubmit}>
+            {/* Email */}
             <div className="mb-6">
-              <label htmlFor="email">Email address</label>
+              <label htmlFor="email" className={loginStyles.label}>
+                Email address
+              </label>
               <div className={loginStyles.inputContainer}>
                 <div className={loginStyles.inputIcon}>
                   <Mail className="w-5 h-5" />
@@ -145,13 +167,17 @@ export default function Login({
                   onChange={(e) => setEmail(e.target.value)}
                   className={loginStyles.input}
                   placeholder="example@something.com"
+                  autoComplete="email"
                   required
                 />
               </div>
             </div>
 
+            {/* Password with show/hide button */}
             <div className="mb-6">
-              <label htmlFor="password">Password</label>
+              <label htmlFor="password" className={loginStyles.label}>
+                Password
+              </label>
               <div className={loginStyles.inputContainer}>
                 <div className={loginStyles.inputIcon}>
                   <Lock className="w-5 h-5" />
@@ -162,12 +188,14 @@ export default function Login({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className={loginStyles.passwordInput}
-                  placeholder="password"
+                  placeholder="Password"
+                  autoComplete="current-password"
                   required
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!setShowPassword)}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className={loginStyles.passwordToggle}>
                   {showPassword ? (
                     <EyeOffIcon className="w-5 h-5" />
@@ -178,6 +206,7 @@ export default function Login({
               </div>
             </div>
 
+            {/* Remember me (optional, so it must NOT be required) */}
             <div className={loginStyles.checkboxContainer}>
               <input
                 type="checkbox"
@@ -185,13 +214,13 @@ export default function Login({
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className={loginStyles.checkbox}
-                placeholder="example@something.com"
-                required
               />
               <label htmlFor="remember" className={loginStyles.checkboxLabel}>
                 Remember Me
               </label>
             </div>
+
+            {/* Submit button with loading spinner */}
             <button
               type="submit"
               disabled={isLoading}
