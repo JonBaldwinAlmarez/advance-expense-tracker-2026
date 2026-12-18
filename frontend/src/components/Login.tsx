@@ -192,6 +192,12 @@ export default function Login({
                 Remember Me
               </label>
             </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className={`${loginStyles.button} ${isLoading ? loginStyles.buttonDisabled : ""}`}>
+              Submit
+            </button>
           </form>
         </div>
       </div>
