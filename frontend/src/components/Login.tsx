@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { Eye, EyeOffIcon, Lock, Mail, User as UserIcon } from "lucide-react";
 import { loginStyles } from "../assets/dummyStyles";
@@ -253,6 +253,15 @@ export default function Login({ onLogin, API_URL = BASE_URL }: LoginProps) {
               )}
             </button>
           </form>
+
+          <div className={loginStyles.signUpContainer}>
+            <p className={loginStyles.signUpText}>
+              Don't have an account{" "}
+              <Link to="/signup" className={loginStyles.signUpLink}>
+                Create one
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>
