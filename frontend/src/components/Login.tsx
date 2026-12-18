@@ -99,9 +99,14 @@ export default function Login({ onLogin, API_URL = BASE_URL }: LoginProps) {
         return;
       }
 
-      // 3. Save the login, tell the app, and go to the dashboard
+      // 3. Save the login and tell the app
       persistAuth(profile, token);
       onLogin?.(profile, rememberMe, token);
+
+      // 4. Never keep the password in memory longer than needed
+      setPassword("");
+
+      // 5. Go to the dashboard
       navigate("/");
 
       // 4. Never keep the password in memory longer than needed
@@ -254,9 +259,10 @@ export default function Login({ onLogin, API_URL = BASE_URL }: LoginProps) {
             </button>
           </form>
 
+          {/* Link to the sign-up page */}
           <div className={loginStyles.signUpContainer}>
             <p className={loginStyles.signUpText}>
-              Don't have an account{" "}
+              Don’t have an account?{" "}
               <Link to="/signup" className={loginStyles.signUpLink}>
                 Create one
               </Link>
