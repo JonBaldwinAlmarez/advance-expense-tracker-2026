@@ -70,6 +70,7 @@ Create `backend/.env` and add:
 ```env
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/<database>
 JWT_SECRET=replace-with-a-long-random-secret
+FRONTEND_URL=http://localhost:5173
 ```
 
 For a local MongoDB database:
@@ -77,9 +78,12 @@ For a local MongoDB database:
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/advance-expense-tracker-2026
 JWT_SECRET=replace-with-a-long-random-secret
+FRONTEND_URL=http://localhost:5173
 ```
 
 Never commit `.env` or real database credentials to Git.
+`FRONTEND_URL` is the browser origin allowed to call the backend; set it to your
+deployed frontend's origin outside local development.
 
 ## Installation
 
