@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import Dashbroard from "./pages/Dashbroard";
 import type { User } from "./types/user";
 import Login from "./components/Login";
+import Signup from "./components/Signup";
 
 function App() {
   // Stores the currently logged-in user.
@@ -106,7 +107,7 @@ function App() {
     <Routes>
       {/* Login and signup pages are accessible without the main layout. */}
       <Route path="/login" element={<Login onLogin={handleLogin} />} />
-      <Route path="/signup" element={<Login onSignup={handleSignup} />} />
+      <Route path="/signup" element={<Signup onSignup={handleSignup} />} />
 
       {/* Layout wraps protected/main application pages. */}
       <Route element={<Layout user={user} onLogout={handleLogout} />}>
