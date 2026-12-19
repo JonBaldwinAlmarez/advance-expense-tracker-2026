@@ -1,5 +1,6 @@
 import React from "react";
 import { signupStyles } from "../assets/dummyStyles";
+import axios from "axios";
 
 export default function Signup({
   API_URL = "http://localhost:4000",
@@ -42,6 +43,28 @@ export default function Signup({
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrors({});
+    if (!validateForm()) return;
+
+    setIsLoading(true);
+
+    try {
+      const res = axios.post(
+        `${API_URL}/api/user/register`,
+        {
+          name,
+          email,
+          password,
+        },
+        { headers: { "Content-Type": "application/json" } },
+      );
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   return <div className={signupStyles.cardContainer}>Signup</div>;
