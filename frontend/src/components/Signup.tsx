@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import { signupStyles } from "../assets/dummyStyles";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 
 export default function Signup({
   API_URL = "http://localhost:4000",
@@ -62,8 +63,50 @@ export default function Signup({
         },
         { headers: { "Content-Type": "application/json" } },
       );
-    } catch (error) {
-      console.error(error);
+      const data = res.data || {};
+      const token = data.token ?? null;
+      let profile = data.user ?? null;
+      if (!profile) {
+        // check for any extra fields returned that could be user info
+        const copy = { ...data };
+        delete copy.token;
+        delete copy.user;
+        if (Object.keys(copy).length) profile = copy;
+      }
+
+      if (!profile && token) {
+        try {
+          profile = await fetchProfile(token);
+        } catch (fetchErr) {
+          console.warn("Could not fetch profile after signup token:", fetchErr);
+          profile = null;
+        }
+      }
+
+      if (!profile) profile = { name, email };
+      persistAuth(profile, token);
+      if (typeof onSignup === "function") {
+        try {
+          onSignup(profile, rememberMe, token);
+        } catch (callErr) {
+          console.warn("onSignup threw:", callErr);
+          navigate("/");
+        }
+      } else {
+        navigate("/");
+      }
+      setPassword("");
+    } catch (err) {
+      console.error("Signup error:", err?.response || err);
+      if (err.response?.data?.errors) {
+        setErrors(err.response.data.errors);
+      } else if (err.response?.data?.message) {
+        setErrors({ api: err.response.data.message });
+      } else {
+        setErrors({ api: err.message || "An unexpected error occurred" });
+      }
+    } finally {
+      setIsLoading(false);
     }
   };
 
