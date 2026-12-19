@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { signupStyles } from "../assets/dummyStyles";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Eye, EyeClosed, Lock, Mail, User } from "lucide-react";
 
 export default function Signup({
   API_URL = "http://localhost:4000",
@@ -110,5 +111,148 @@ export default function Signup({
     }
   };
 
-  return <div className={signupStyles.cardContainer}>Signup</div>;
+  return (
+    <div className={signupStyles.pageContainer}>
+      <div className={signupStyles.cardContainer}>
+        <div className={signupStyles.header}>
+          <button
+            onClick={() => navigate(-1)}
+            className={signupStyles.backButton}>
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <div className={signupStyles.avatar}>
+            <User className="h-5 w-5 text-white" />
+          </div>
+
+          <h1 className={signupStyles.headerTitle}>Create account</h1>
+          <p className={signupStyles.headerSubtitle}>
+            Join expense tracker to manage your expenses
+          </p>
+        </div>
+        <div className={signupStyles.formContainer}>
+          {errors.api && <p className={signupStyles.apiError}>{errors.api}</p>}
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="mb-6">
+              <label htmlFor="name" className={signupStyles.label}>
+                Full Name
+              </label>
+              <div className={signupStyles.inputContainer}>
+                <div className={signupStyles.inputIcon}>
+                  <User className="h-5 w-5" />
+                </div>
+                <input
+                  type="text"
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className={`${signupStyles.input}${errors.name ? "border-red-400" : "border-gray-200"}`}
+                  placeholder="Your Name"
+                />
+              </div>
+              {errors.name && (
+                <p className={signupStyles.fieldError}>{errors.name}</p>
+              )}
+            </div>
+
+            <div className="mb-6">
+              <label htmlFor="email" className={signupStyles.label}>
+                Email
+              </label>
+              <div className={signupStyles.inputContainer}>
+                <div className={signupStyles.inputIcon}>
+                  <Mail className="h-5 w-5" />
+                </div>
+                <input
+                  type="email"
+                  id="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={`${signupStyles.input}${errors.email ? "border-red-400" : "border-gray-200"}`}
+                  placeholder="example@something.com"
+                />
+              </div>
+              {errors.email && (
+                <p className={signupStyles.fieldError}>{errors.email}</p>
+              )}
+            </div>
+
+            <div className="mb-6">
+              <label htmlFor="password" className={signupStyles.label}>
+                Password
+              </label>
+              <div className={signupStyles.inputContainer}>
+                <div className={signupStyles.inputIcon}>
+                  <Lock className="h-5 w-5" />
+                </div>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  id="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${signupStyles.passwordInput}${errors.password ? "border-red-400" : "border-gray-200"}`}
+                  placeholder="Password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className={signupStyles.passwordToggle}>
+                  {showPassword ? (
+                    <Eye className="w-5 h-5" />
+                  ) : (
+                    <EyeClosed className="w-5 h-5" />
+                  )}
+                </button>
+              </div>
+              {errors.password && (
+                <p className={signupStyles.fieldError}>{errors.password}</p>
+              )}
+            </div>
+            <div className={signupStyles.checkboxContainer}>
+              <input
+                type="checkbox"
+                id="remember"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className={signupStyles.checkbox}
+              />
+              <label className={signupStyles.checkboxLabel} htmlFor="remember">
+                Remember me
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className={`${signupStyles.button} ${isLoading ? signupStyles.buttonDisabled : ""}`}>
+              {isLoading ? (
+                <>
+                  <svg
+                    className={signupStyles.spinner}
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24">
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2-647z"></path>
+                  </svg>
+                  Creating account...
+                </>
+              ) : (
+                "Create Account"
+              )}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
 }
