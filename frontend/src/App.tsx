@@ -7,66 +7,99 @@ import {
 } from "react-router-dom";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import axios from "axios";
 
 import Layout from "./components/Layout";
 import Dashbroard from "./pages/Dashbroard";
-import type { User } from "./types/user";
 import Login from "./components/Login";
 import Signup from "./components/Signup";
-import axios from "axios";
+import { BASE_URL } from "./config/api";
+import type { User } from "./types/user";
 
-// API base URL from your Vite environment variables.
-const API_URL = import.meta.env.VITE_API_URL;
+/* ---------- Types ---------- */
 
-// Defines the structure of a transaction.
-type Transaction = {
-  id: string;
-  [key: string]: unknown;
+// Response from GET /user/me
+type MeResponse = {
+  success: boolean;
+  user?: User;
 };
 
-// Loads saved transactions from localStorage.
-const getTransactionsFromStorage = (): Transaction[] => {
-  try {
-    const saved = localStorage.getItem("transactions");
+// Everything we can restore from browser storage
+type StoredAuth = {
+  user: User | null;
+  token: string | null;
+  remember: boolean; // true when it was saved in localStorage
+};
 
-    return saved ? JSON.parse(saved) : [];
+/* ---------- Storage helpers ----------
+   Plain functions outside the component: no React state, so effects can use
+   them without dependency warnings. */
+
+// Removes the saved login from both storages
+const clearStoredAuth = (): void => {
+  try {
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+    sessionStorage.removeItem("token");
   } catch (error) {
-    console.error("Error loading transactions:", error);
-    return [];
+    console.error("clearStoredAuth error:", error);
   }
 };
 
-// Protects routes that require authentication.
+// Saves the login: localStorage when "Remember me" is ticked (survives closing
+// the browser), otherwise sessionStorage (cleared when the tab closes)
+const saveAuth = (user: User, token: string, remember: boolean): void => {
+  const storage = remember ? localStorage : sessionStorage;
+  const other = remember ? sessionStorage : localStorage;
+
+  try {
+    // Remove any older login from the other storage so they can't conflict
+    other.removeItem("user");
+    other.removeItem("token");
+
+    storage.setItem("user", JSON.stringify(user));
+    storage.setItem("token", token);
+  } catch (error) {
+    console.error("saveAuth error:", error);
+  }
+};
+
+// Reads the saved login. The token and user are always read from the SAME
+// storage, so they can never come from two different logins.
+const readStoredAuth = (): StoredAuth => {
+  const remember = localStorage.getItem("token") !== null;
+  const storage = remember ? localStorage : sessionStorage;
+
+  const token = storage.getItem("token");
+  const rawUser = storage.getItem("user");
+
+  let user: User | null = null;
+  if (rawUser) {
+    try {
+      user = JSON.parse(rawUser) as User;
+    } catch {
+      user = null; // corrupted data: treat as "no saved user"
+    }
+  }
+
+  return { user, token, remember };
+};
+
+/* ---------- Small components ---------- */
+
 type ProtectedRouteProps = {
   children: ReactNode;
   token: string | null;
-  isLoading: boolean;
 };
 
-const ProtectedRoute = ({
-  children,
-  token,
-  isLoading,
-}: ProtectedRouteProps) => {
-  const localToken = localStorage.getItem("token");
-  const sessionToken = sessionStorage.getItem("token");
+// Sends visitors without a login to the login page.
+// App shows a spinner until the saved login is restored, so by the time this
+// renders, `token` is already accurate.
+const ProtectedRoute = ({ children, token }: ProtectedRouteProps) =>
+  token ? <>{children}</> : <Navigate to="/login" replace />;
 
-  const hasToken = token || localToken || sessionToken;
-
-  // Wait until authentication initialization is complete.
-  if (isLoading) {
-    return null;
-  }
-
-  // Redirect unauthenticated users to the login page.
-  if (!hasToken) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
-};
-
-// Scrolls the page to the top whenever the route changes.
+// Scrolls the page to the top whenever the route changes
 const ScrollToTop = () => {
   const location = useLocation();
 
@@ -78,235 +111,89 @@ const ScrollToTop = () => {
 };
 
 function App() {
-  // Stores the currently logged-in user.
-  // null means the user is not logged in.
+  // null means "not logged in"
   const [user, setUser] = useState<User | null>(null);
-
-  // Stores the authentication token returned by the API.
   const [token, setToken] = useState<string | null>(null);
 
-  // Gets the navigate function for redirecting between pages.
-  const navigate = useNavigate();
-
-  // Stores application transactions.
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-
-  // Tracks whether authentication data is still being initialized.
+  // true while we restore the saved login on first load
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Removes authentication data from both storages and resets the state.
-  const clearAuth = (): void => {
-    try {
-      localStorage.removeItem("user");
-      localStorage.removeItem("token");
+  const navigate = useNavigate();
 
-      sessionStorage.removeItem("user");
-      sessionStorage.removeItem("token");
-    } catch (error) {
-      console.error("clearAuth Error:", error);
-    }
-
-    // Reset authentication state.
-    setUser(null);
-    setToken(null);
-  };
-
-  // Saves user information and token depending on the Remember Me option.
-  const persistAuth = (
-    userObj: User | null,
-    tokenStr: string | null,
-    remember: boolean = false,
-  ): void => {
-    try {
-      if (remember) {
-        // Save login information even after closing the browser.
-        if (userObj) {
-          localStorage.setItem("user", JSON.stringify(userObj));
-        }
-
-        if (tokenStr) {
-          localStorage.setItem("token", tokenStr);
-        }
-
-        // Remove previous session-based login information.
-        sessionStorage.removeItem("user");
-        sessionStorage.removeItem("token");
-      } else {
-        // Save login information only for the current browser session.
-        if (userObj) {
-          sessionStorage.setItem("user", JSON.stringify(userObj));
-        }
-
-        if (tokenStr) {
-          sessionStorage.setItem("token", tokenStr);
-        }
-
-        // Remove previous persistent login information.
-        localStorage.removeItem("user");
-        localStorage.removeItem("token");
-      }
-
-      // Update the application's authentication state.
-      setUser(userObj);
-      setToken(tokenStr);
-    } catch (error) {
-      console.error("persistAuth Error:", error);
-    }
-  };
-
-  // Clears authentication data and redirects the user to the login page.
-  const handleLogout = (): void => {
-    clearAuth();
-    navigate("/login");
-  };
-
-  // Handles successful account registration.
-  const handleSignup = (
-    userData: User,
-    remember: boolean = false,
-    tokenFromApi: string | null = null,
-  ): void => {
-    persistAuth(userData, tokenFromApi, remember);
-    navigate("/");
-  };
-
-  // Handles successful login.
-  const handleLogin = (
-    userData: User,
-    remember: boolean = false,
-    tokenFromApi: string | null = null,
-  ): void => {
-    persistAuth(userData, tokenFromApi, remember);
-    navigate("/");
-  };
-
-  // Updates user information after profile changes.
-  const updateUserData = (updatedUser: User): void => {
-    setUser(updatedUser);
-
-    const localToken = localStorage.getItem("token");
-    const sessionToken = sessionStorage.getItem("token");
-
-    // Update the user information in the correct storage.
-    if (localToken) {
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-    } else if (sessionToken) {
-      sessionStorage.setItem("user", JSON.stringify(updatedUser));
-    }
-  };
-
-  // transaction helpers
-
-  // Adds a new transaction at the beginning of the transaction list.
-  const addTransaction = (newTransaction: Transaction): void => {
-    setTransactions((p) => [newTransaction, ...p]);
-  };
-
-  // Updates an existing transaction using its ID.
-  const editTransaction = (
-    id: string,
-    updatedTransaction: Transaction,
-  ): void => {
-    setTransactions((p) =>
-      p.map((t) => (t.id === id ? { ...updatedTransaction, id } : t)),
-    );
-  };
-
-  // Deletes a transaction using its ID.
-  const deleteTransaction = (id: string): void => {
-    setTransactions((p) => p.filter((t) => t.id !== id));
-  };
-
-  // Reloads transactions directly from localStorage.
-  const refreshTransactions = (): void => {
-    setTransactions(getTransactionsFromStorage());
-  };
-
-  // Ty ro load user toklen when mounted
+  // Restore the saved login once when the app first loads
   useEffect(() => {
     const initializeAuth = async (): Promise<void> => {
       try {
-        // Retrieve saved authentication data from browser storage.
-        const localUserRaw = localStorage.getItem("user");
-        const localToken = localStorage.getItem("token");
+        const {
+          user: savedUser,
+          token: savedToken,
+          remember,
+        } = readStoredAuth();
 
-        const sessionUserRaw = sessionStorage.getItem("user");
-        const sessionToken = sessionStorage.getItem("token");
+        // Nothing saved: the visitor is logged out
+        if (!savedToken) return;
 
-        // Check which storage contains the authentication data.
-        const storedUserRaw = localUserRaw || sessionUserRaw;
-        const storedToken = localToken || sessionToken || null;
-
-        const tokenFromLocal = !!localToken;
-
-        // Restore the saved user information if available.
-        if (storedUserRaw) {
-          const storedUser: User = JSON.parse(storedUserRaw);
-
-          setUser(storedUser);
-          setToken(storedToken);
-
+        // Saved user and token: restore them without asking the server
+        if (savedUser) {
+          setUser(savedUser);
+          setToken(savedToken);
           return;
         }
 
-        // Fetch the user profile if only the token is available.
-        if (storedToken) {
-          try {
-            const res = await axios.get<User>(`${API_URL}/api/user/me`, {
-              headers: {
-                Authorization: `Bearer ${storedToken}`,
-              },
-            });
+        // Only a token was saved: load the profile with it
+        try {
+          const res = await axios.get<MeResponse>(`${BASE_URL}/user/me`, {
+            headers: { Authorization: `Bearer ${savedToken}` },
+          });
 
-            const profile = res.data;
-
-            // Save the retrieved profile and restore authentication.
-            persistAuth(profile, storedToken, tokenFromLocal);
-          } catch (error) {
-            console.warn("Could not fetch profile with stored token: ", error);
-
-            // Remove invalid authentication data.
-            clearAuth();
+          if (res.data.user) {
+            saveAuth(res.data.user, savedToken, remember);
+            setUser(res.data.user);
+            setToken(savedToken);
+          } else {
+            clearStoredAuth();
           }
+        } catch (error) {
+          console.warn("Could not fetch profile with stored token:", error);
+          clearStoredAuth(); // the token is invalid or expired
         }
       } catch (error) {
-        console.error("error boostrapping auth ", error);
-        clearAuth();
+        console.error("Error restoring login:", error);
+        clearStoredAuth();
       } finally {
         setIsLoading(false);
-
-        try {
-          // Restore saved transactions.
-          setTransactions(getTransactionsFromStorage());
-        } catch (textError) {
-          console.error("Error loading transaction: ", textError);
-        }
       }
     };
 
-    // Execute the authentication initialization function.
-    initializeAuth();
+    void initializeAuth();
   }, []);
 
-  // Ty ro load user toklen when mounted
-  useEffect(() => {
-    try {
-      // Save transactions whenever the state changes.
-      localStorage.setItem("transactions", JSON.stringify(transactions));
-    } catch (error) {
-      console.error("Error saving transaction", error);
-    }
-  }, [transactions]);
+  // Called by Login and Signup after success. App is the ONLY place that
+  // saves the login, so Login and Signup don't need their own persistAuth.
+  const handleAuthSuccess = (
+    userData: User,
+    remember: boolean,
+    tokenFromApi: string,
+  ): void => {
+    saveAuth(userData, tokenFromApi, remember);
+    setUser(userData);
+    setToken(tokenFromApi);
+  };
 
-  // Display a loading screen while authentication is initializing.
+  // Clears the login and goes to the login page
+  const handleLogout = (): void => {
+    clearStoredAuth();
+    setUser(null);
+    setToken(null);
+    navigate("/login");
+  };
+
+  // Loading screen while the saved login is being restored
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="flex flex-col items-center">
-          {/* Loading spinner */}
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
-
-          {/* Loading message */}
           <p className="mt-4 text-gray-600">Loading...</p>
         </div>
       </div>
@@ -315,34 +202,30 @@ function App() {
 
   return (
     <>
-      {/* Automatically scroll to the top when navigating between pages. */}
       <ScrollToTop />
 
       <Routes>
-        {/* Login and signup pages are accessible without the main layout. */}
-        <Route path="/login" element={<Login onLogin={handleLogin} />} />
-        <Route path="/signup" element={<Signup onSignup={handleSignup} />} />
+        {/* Public pages (no navbar or sidebar) */}
+        <Route path="/login" element={<Login onLogin={handleAuthSuccess} />} />
+        <Route
+          path="/signup"
+          element={<Signup onSignup={handleAuthSuccess} />}
+        />
 
-        {/* Layout wraps protected/main application pages. */}
+        {/* Protected pages share the Layout (navbar, sidebar, outlet).
+            Transactions come from Layout's useTransactions hook through the
+            Outlet context, so no transaction props are passed here. */}
         <Route
           element={
-            <ProtectedRoute token={token} isLoading={isLoading}>
+            <ProtectedRoute token={token}>
               <Layout user={user} onLogout={handleLogout} />
             </ProtectedRoute>
           }>
-          <Route
-            path="/"
-            element={
-              <Dashbroard
-                transactions={transactions}
-                addTransaction={addTransaction}
-                editTransaction={editTransaction}
-                deleteTransaction={deleteTransaction}
-                refreshTransactions={refreshTransactions}
-              />
-            }
-          />
+          <Route path="/" element={<Dashbroard />} />
         </Route>
+
+        {/* Any unknown address goes to the dashboard */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
   );
