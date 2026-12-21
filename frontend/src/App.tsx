@@ -1,10 +1,26 @@
-import { Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import Layout from "./components/Layout";
 import Dashbroard from "./pages/Dashbroard";
 import type { User } from "./types/user";
 import Login from "./components/Login";
 import Signup from "./components/Signup";
+
+const getTransactionsFromStorage = () => {
+  const saved = localStorage.getItem("transactions");
+  return saved ? JSON.parse(saved) : [];
+};
+
+const protectedRoute = ({ user, children }) => {
+  const localToken = localStorage.getItem("token");
+  const sessionToken = sessionStorage.getItem("token");
+  const hasToken = localToken || sessionToken;
+
+  if (!hasToken) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+};
 
 function App() {
   // Stores the currently logged-in user.
