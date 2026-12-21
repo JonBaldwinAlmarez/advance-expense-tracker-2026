@@ -1,4 +1,4 @@
-import type { ChangeEvent, Dispatch, FormEvent, SetStateAction } from "react";
+import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import { X } from "lucide-react";
 import { modalStyles } from "../assets/dummyStyles";
 import type { TransactionType } from "../types/transaction";
@@ -23,7 +23,9 @@ type AddProps = {
   setShowModal: (show: boolean) => void;
   newTransaction: TransactionForm;
   setNewTransaction: Dispatch<SetStateAction<TransactionForm>>; // useState setter
-  handleAddTransaction: (e: FormEvent<HTMLFormElement>) => void; // form submit
+  // Called when the form is submitted. The modal already calls
+  // e.preventDefault(), so the parent's handler takes no event argument.
+  handleAddTransaction: () => void | Promise<void>;
   type?: "both" | TransactionType; // "both" shows the income/expense toggle
   title?: string;
   buttonText?: string;
@@ -87,59 +89,69 @@ export default function AddTransactions({
     setNewTransaction((prev) => ({ ...prev, [name]: value }));
   };
 
+  // Example text for the description field (expense examples only for expenses)
+  const descriptionPlaceholder: string =
+    type === "expense" ? "Groceries, Rent, etc." : "Salary, Funds, etc.";
+
   return (
     <div className={modalStyles.overlay}>
       <div className={modalStyles.modalContainer}>
+        {/* Header with the title and a close button */}
         <div className={modalStyles.modalHeader}>
           <h3 className={modalStyles.modalTitle}>{title}</h3>
           <button
+            type="button"
             onClick={() => setShowModal(false)}
+            aria-label="Close"
             className={modalStyles.closeButton}>
             <X size={24} />
           </button>
         </div>
 
+        {/* Stop the browser's page reload, then let the parent save the data */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleAddTransaction();
+            void handleAddTransaction();
           }}>
           <div className={modalStyles.form}>
+            {/* Description */}
             <div>
-              <label className={modalStyles.label}>Description</label>
+              <label htmlFor="description" className={modalStyles.label}>
+                Description
+              </label>
               <input
+                id="description"
+                name="description"
                 type="text"
                 className={modalStyles.input(colorClass.ring)}
                 value={newTransaction.description}
-                onChange={(e) => {
-                  setNewTransaction((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }));
-                }}
-                placeholder={
-                  type === "both"
-                    ? "Salary, Funds, etc."
-                    : "Groceries, Rent, etc"
-                }
+                onChange={handleChange}
+                placeholder={descriptionPlaceholder}
+                required
               />
             </div>
+
+            {/* Amount */}
             <div>
-              <label className={modalStyles.label}>Amount</label>
+              <label htmlFor="amount" className={modalStyles.label}>
+                Amount
+              </label>
               <input
+                id="amount"
+                name="amount"
                 type="number"
+                min="0.01"
+                step="0.01"
                 className={modalStyles.input(colorClass.ring)}
                 value={newTransaction.amount}
-                onChange={(e) => {
-                  setNewTransaction((prev) => ({
-                    ...prev,
-                    amount: e.target.value,
-                  }));
-                }}
+                onChange={handleChange}
                 placeholder="0.00"
                 required
               />
             </div>
+
+            {/* Income / Expense toggle (only when the modal handles both) */}
             {type === "both" && (
               <div>
                 <label className={modalStyles.label}>Type</label>
@@ -172,6 +184,56 @@ export default function AddTransactions({
                 </div>
               </div>
             )}
+
+            {/* Category */}
+            <div>
+              <label htmlFor="category" className={modalStyles.label}>
+                Category
+              </label>
+              <select
+                id="category"
+                name="category"
+                value={newTransaction.category}
+                onChange={handleChange}
+                className={modalStyles.input(colorClass.ring)}
+                required>
+                {/* Placeholder so the form can't be sent with no category */}
+                <option value="" disabled>
+                  Select a category
+                </option>
+                {/* Parentheses (not braces) so each option is returned */}
+                {categories.map((cat) => (
+                  <option value={cat} key={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date (this year only, not in the future) */}
+            <div>
+              <label htmlFor="date" className={modalStyles.label}>
+                Date
+              </label>
+              <input
+                id="date"
+                name="date"
+                type="date"
+                value={newTransaction.date}
+                onChange={handleChange}
+                className={modalStyles.input(colorClass.ring)}
+                min={minDate}
+                max={currentDate}
+                required
+              />
+            </div>
+
+            {/* Submit (a sibling of the fields, not inside the date block) */}
+            <button
+              type="submit"
+              className={modalStyles.submitButton(colorClass.button)}>
+              {buttonText}
+            </button>
           </div>
         </form>
       </div>
