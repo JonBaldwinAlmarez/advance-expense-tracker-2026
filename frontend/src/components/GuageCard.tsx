@@ -1,4 +1,3 @@
-import React from "react";
 import {
   ResponsiveContainer,
   RadialBarChart,
@@ -6,21 +5,45 @@ import {
   PolarAngleAxis,
 } from "recharts";
 
+/* ---------- Types ---------- */
+
+type GaugeData = {
+  name?: string;
+  value?: number;
+  max?: number;
+};
+
+type GaugeColorInfo = {
+  gradientStart?: string;
+  gradientEnd?: string;
+  text?: string;
+};
+
+type GaugeCardProps = {
+  gauge?: GaugeData;
+  colorInfo?: GaugeColorInfo;
+  timeFrameLabel?: string;
+  highlightNegative?: boolean;
+};
+
 export default function GuageCard({
   gauge = {},
   colorInfo = {},
   timeFrameLabel = "",
   highlightNegative = false,
-}) {
+}: GaugeCardProps) {
   const { name = "Metric", value = 0, max = 100 } = gauge;
   const isNegative = value < 0;
   const absValue = Math.abs(value);
+  const safeMax = max > 0 ? max : 100;
 
-  // For negative values, we'll show the absolute value in the chart but indicate it's negative in text
+  // Negative values are displayed as positive bar lengths, but retain a
+  // minus sign and a negative-value color in the text label.
   const chartValue = isNegative ? absValue : value;
-  const percentage = Math.min((absValue / max) * 100, 100);
+  const percentage = Math.min((absValue / safeMax) * 100, 100);
+  const gradientId = `${name.replace(/[^a-zA-Z0-9_-]/g, "")}Gradient`;
 
-  // Determine colors based on whether value is negative
+  // Negative values always use the red warning theme.
   const gradientStart = isNegative
     ? "#ef4444"
     : colorInfo.gradientStart || "#00C49F";
@@ -46,7 +69,7 @@ export default function GuageCard({
             outerRadius="100%">
             <PolarAngleAxis
               type="number"
-              domain={[0, max]}
+              domain={[0, safeMax]}
               angleAxisId={0}
               tick={false}
               allowDataOverflow
@@ -57,7 +80,7 @@ export default function GuageCard({
               background={{ fill: "#f3f4f6" }}
               dataKey="value"
               cornerRadius="50%"
-              fill={`url(#${name}Gradient)`}
+              fill={`url(#${gradientId})`}
             />
 
             <text
@@ -79,7 +102,7 @@ export default function GuageCard({
 
             <defs>
               <linearGradient
-                id={`${name}Gradient`}
+                id={gradientId}
                 x1="0"
                 y1="0"
                 x2="0"
