@@ -1,23 +1,25 @@
 import type { Transaction, TimeFrame } from "../types/transaction";
 
-// The app's TimeFrame has no "yearly", but these helpers support it
+/* ---------- Types ---------- */
+
+// The app's TimeFrame has no "yearly", but these helpers support it.
 export type ChartTimeFrame = TimeFrame | "yearly";
 
-// Start, end, and display name of a period
+// Start, end, and display name of a period.
 export type TimeFrameRange = {
   start: Date;
   end: Date;
   label: string;
 };
 
-// Income, expenses, and what is left over
+// Income, expenses, and what is left over.
 export type CalculatedData = {
   income: number;
   expenses: number;
   savings: number;
 };
 
-// One point on the chart's x-axis
+// One point on the chart's x-axis.
 export type ChartPoint = {
   date: Date;
   label: string;
@@ -25,9 +27,12 @@ export type ChartPoint = {
   isCurrent: boolean;
 };
 
-// Only these two fields are needed to add up transactions
+// Only these fields are needed to calculate totals.
 type TransactionAmount = Pick<Transaction, "type" | "amount">;
 
+/* ---------- Time ranges ---------- */
+
+// Return the start and end dates for the selected current period.
 export function getTimeFrameRange(timeFrame: ChartTimeFrame): TimeFrameRange {
   const now = new Date();
   const start = new Date(now);
@@ -144,6 +149,7 @@ export function getPreviousTimeFrameRange(
 export function calculateData(
   transactions: TransactionAmount[],
 ): CalculatedData {
+  // Coerce amounts defensively and return separate totals plus net savings.
   const totals = transactions.reduce(
     (data, t) => {
       const amt = Number(t.amount) || 0;
@@ -161,6 +167,7 @@ export function calculateData(
 }
 
 export function generateChartPoints(timeFrame: ChartTimeFrame): ChartPoint[] {
+  // Build the chart buckets once, including whether each bucket is current.
   const now = new Date();
   const points: ChartPoint[] = [];
 
@@ -193,7 +200,6 @@ export function generateChartPoints(timeFrame: ChartTimeFrame): ChartPoint[] {
       });
     }
   } else if (timeFrame === "monthly") {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
     const daysInMonth = new Date(
       now.getFullYear(),
       now.getMonth() + 1,
@@ -219,7 +225,6 @@ export function generateChartPoints(timeFrame: ChartTimeFrame): ChartPoint[] {
     }
   } else {
     // fallback -> monthly
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
     const daysInMonth = new Date(
       now.getFullYear(),
       now.getMonth() + 1,
