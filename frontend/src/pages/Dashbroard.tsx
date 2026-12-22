@@ -1,9 +1,440 @@
+import { useOutletContext } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import axios from "axios";
 import {
   dashboardStyles,
   trendStyles,
   chartStyles,
 } from "../assets/dummyStyles";
+import { BASE_URL } from "../config/api";
+import {
+  calculateData,
+  getPreviousTimeFrameRange,
+  getTimeFrameRange,
+} from "../utils/timeFrameUtils";
+import type { TransactionForm } from "../components/AddTransactions";
+import type {
+  ApiTransaction,
+  LayoutOutletContext,
+  Transaction,
+  TransactionType,
+} from "../types/transaction";
+
+/* ---------- Types ---------- */
+
+// One recent transaction as the dashboard endpoint sends it
+type ApiRecentTransaction = ApiTransaction & {
+  type?: TransactionType;
+  source?: string;
+};
+
+// One slice of the expense pie chart (from the server)
+type ExpenseDistributionItem = {
+  category: string;
+  amount: number;
+  percent: number;
+};
+
+// What GET /dashboard answers. Note: the backend sends these fields directly,
+// NOT wrapped in { success, data }.
+type DashboardApiData = {
+  monthlyIncome?: number;
+  monthlyExpense?: number;
+  savings?: number;
+  savingsRate?: number;
+  spendByCategory?: Record<string, number>;
+  expenseDistribution?: ExpenseDistributionItem[];
+  recentTransactions?: ApiRecentTransaction[];
+};
+
+// The server's numbers after we clean them up (used for the monthly view)
+type OverviewMeta = {
+  monthlyIncome?: number;
+  monthlyExpense?: number;
+  savings?: number;
+  savingsRate?: number | null;
+  spendByCategory?: Record<string, number>;
+  expenseDistribution?: ExpenseDistributionItem[];
+  recentTransactions?: Transaction[];
+};
+
+// One gauge on the dashboard
+type GaugeItem = {
+  name: string;
+  value: number;
+  max: number;
+};
+
+// One slice of the chart we draw
+type ChartSlice = {
+  name: string;
+  value: number;
+};
+
+/* ---------- Helpers ---------- */
+
+// Authorization header. The token may be in either storage, depending on
+// whether "Remember me" was ticked at login.
+const getAuthHeader = (): Record<string, string> => {
+  const token =
+    localStorage.getItem("token") ?? sessionStorage.getItem("token");
+
+  // No trailing space after the token (the old code added one by mistake)
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+// Today as YYYY-MM-DD in the user's LOCAL time zone
+// (toISOString() uses UTC, which is yesterday early in the morning here)
+const todayString = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+};
+
+// Starting values of the "add transaction" form
+const getEmptyForm = (): TransactionForm => ({
+  date: todayString(),
+  description: "",
+  amount: "",
+  type: "expense",
+  category: "Food",
+});
+
+// Turns "2026-12-22" into a full ISO date using the current time of day,
+// so transactions added on the same day keep their order
+const toIsoWithClientTime = (dateValue?: string): string => {
+  if (!dateValue) {
+    return new Date().toISOString();
+  }
+
+  if (typeof dateValue === "string" && dateValue.length === 10) {
+    const now = new Date();
+    const hhmmss = now.toTimeString().slice(0, 8);
+    const combined = new Date(`${dateValue}T${hhmmss}`);
+    return combined.toISOString();
+  }
+
+  try {
+    return new Date(dateValue).toISOString();
+  } catch (err) {
+    return new Date().toISOString();
+  }
+};
+
+// True when the date falls on or between the start and end days
+const isDateInRange = (date: string, start: Date, end: Date): boolean => {
+  const transactionDate = new Date(date);
+  const startDate = new Date(start);
+  const endDate = new Date(end);
+  transactionDate.setHours(0, 0, 0, 0);
+  startDate.setHours(0, 0, 0, 0);
+  endDate.setHours(23, 59, 59, 999);
+
+  return transactionDate >= startDate && transactionDate <= endDate;
+};
+
+// Sort function: newest first (Date objects can't be subtracted directly)
+const byNewest = (a: Transaction, b: Transaction): number =>
+  new Date(b.date).getTime() - new Date(a.date).getTime();
+
+// Cleans one server transaction into the shape the UI uses
+const normalizeRecent = (item: ApiRecentTransaction): Transaction => {
+  const typeFromServer: TransactionType =
+    item.type ?? (item.category ? "expense" : "income");
+  const amountNum = Number(item.amount) || 0;
+
+  const isoDate = item.date
+    ? new Date(item.date).toISOString()
+    : item.createdAt
+      ? new Date(item.createdAt).toISOString()
+      : new Date().toISOString();
+
+  return {
+    id: item._id ?? item.id ?? String(Date.now() + Math.random()),
+    date: isoDate,
+    description:
+      item.description ||
+      item.note ||
+      item.title ||
+      (typeFromServer === "income"
+        ? item.source || "Income"
+        : item.category || "Expense"),
+    amount: amountNum,
+    type: typeFromServer,
+    category:
+      item.category || (typeFromServer === "income" ? "Salary" : "Other"),
+    raw: item,
+  };
+};
 
 export default function Dashbroard() {
+  // Data and actions provided by Layout through <Outlet context>.
+  // IMPORTANT: Layout must pass ALL transactions (not only the selected
+  // period), because this page does its own filtering below.
+  const {
+    transactions: outletTransactions,
+    timeFrame,
+    setTimeFrame,
+    addTransaction,
+  } = useOutletContext<LayoutOutletContext>();
+
+  const [showModal, setShowModal] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [overviewMeta, setOverviewMeta] = useState<OverviewMeta>({});
+  const [showAllIncome, setShowAllIncome] = useState<boolean>(false);
+  const [showAllExpense, setShowAllExpense] = useState<boolean>(false);
+
+  const [newTransaction, setNewTransaction] =
+    useState<TransactionForm>(getEmptyForm);
+
+  // Start/end of the selected period and of the one before it
+  const timeFrameRange = useMemo(
+    () => getTimeFrameRange(timeFrame),
+    [timeFrame],
+  );
+  const prevTimeFrameRange = useMemo(
+    () => getPreviousTimeFrameRange(timeFrame),
+    [timeFrame],
+  );
+
+  // Transactions inside the selected period
+  const filteredTransactions = useMemo(
+    () =>
+      outletTransactions.filter((t) =>
+        isDateInRange(t.date, timeFrameRange.start, timeFrameRange.end),
+      ),
+    [outletTransactions, timeFrameRange],
+  );
+
+  // Transactions inside the period before it (for the "vs last period" change)
+  const prevFilteredTransactions = useMemo(
+    () =>
+      outletTransactions.filter((t) =>
+        isDateInRange(t.date, prevTimeFrameRange.start, prevTimeFrameRange.end),
+      ),
+    [outletTransactions, prevTimeFrameRange],
+  );
+
+  // Totals for the selected period (calculateData already includes savings)
+  const currentTimeFrameData = useMemo(
+    () => calculateData(filteredTransactions),
+    [filteredTransactions],
+  );
+
+  // Totals for the previous period
+  const prevTimeFrameData = useMemo(
+    () => calculateData(prevFilteredTransactions),
+    [prevFilteredTransactions],
+  );
+
+  // For the monthly view, prefer the server's numbers when we have them
+  const displayIncome: number =
+    timeFrame === "monthly" && typeof overviewMeta.monthlyIncome === "number"
+      ? overviewMeta.monthlyIncome
+      : currentTimeFrameData.income;
+
+  const displayExpenses: number =
+    timeFrame === "monthly" && typeof overviewMeta.monthlyExpense === "number"
+      ? overviewMeta.monthlyExpense
+      : currentTimeFrameData.expenses;
+
+  const displaySavings: number =
+    timeFrame === "monthly" && typeof overviewMeta.savings === "number"
+      ? overviewMeta.savings
+      : currentTimeFrameData.savings;
+
+  // The three gauges. This is calculated from the display values instead of
+  // being stored in state, so it can never disagree with them.
+  const gaugeData = useMemo<GaugeItem[]>(
+    () => [
+      {
+        name: "Income",
+        value: displayIncome,
+        max: Math.max(displayIncome, 5000),
+      },
+      {
+        name: "Spent",
+        value: displayExpenses,
+        max: Math.max(displayExpenses, 3000),
+      },
+      {
+        name: "Savings",
+        value: displaySavings,
+        max: Math.max(Math.abs(displaySavings), 2000),
+      },
+    ],
+    [displayIncome, displayExpenses, displaySavings],
+  );
+
+  // Percent change in spending versus the previous period
+  const expenseChange = useMemo<number>(() => {
+    const prev = prevTimeFrameData.expenses;
+    const curr = displayExpenses;
+    if (!prev) {
+      if (!curr) return 0;
+      return 100;
+    }
+    return Math.round(((curr - prev) / prev) * 100);
+  }, [prevTimeFrameData, displayExpenses]);
+
+  // Expense pie chart data: the server's version for the monthly view,
+  // otherwise totals per category from the filtered transactions
+  const financialOverviewData = useMemo<ChartSlice[]>(() => {
+    if (
+      timeFrame === "monthly" &&
+      overviewMeta.expenseDistribution &&
+      Array.isArray(overviewMeta.expenseDistribution) &&
+      overviewMeta.expenseDistribution.length > 0
+    ) {
+      return overviewMeta.expenseDistribution.map((d) => ({
+        name: d.category,
+        value: Math.round(Number(d.amount) || 0),
+      }));
+    }
+
+    const categories: Record<string, number> = {};
+    filteredTransactions.forEach((transaction) => {
+      if (transaction.type === "expense") {
+        categories[transaction.category] =
+          (categories[transaction.category] || 0) + transaction.amount;
+      }
+    });
+
+    return Object.keys(categories).map((category) => ({
+      name: category,
+      value: Math.round(categories[category]),
+    }));
+  }, [filteredTransactions, overviewMeta, timeFrame]);
+
+  // Recent transactions from the server, split by type, newest first
+  const serverRecentIncome = useMemo(
+    () =>
+      (overviewMeta.recentTransactions ?? [])
+        .filter((t) => t.type === "income")
+        .sort(byNewest),
+    [overviewMeta.recentTransactions],
+  );
+  const serverRecentExpense = useMemo(
+    () =>
+      (overviewMeta.recentTransactions ?? [])
+        .filter((t) => t.type === "expense")
+        .sort(byNewest),
+    [overviewMeta.recentTransactions],
+  );
+
+  // The same lists built from the transactions in the selected period
+  const incomeTransactions = useMemo(
+    () =>
+      filteredTransactions.filter((t) => t.type === "income").sort(byNewest),
+    [filteredTransactions],
+  );
+
+  const expenseTransactions = useMemo(
+    () =>
+      filteredTransactions.filter((t) => t.type === "expense").sort(byNewest),
+    [filteredTransactions],
+  );
+
+  // Use the server's list for the monthly view when it has data
+  const incomeListForDisplay: Transaction[] =
+    timeFrame === "monthly" && serverRecentIncome.length > 0
+      ? serverRecentIncome
+      : incomeTransactions;
+
+  const expenseListForDisplay: Transaction[] =
+    timeFrame === "monthly" && serverRecentExpense.length > 0
+      ? serverRecentExpense
+      : expenseTransactions;
+
+  // Show 3 rows, or all of them after "View all"
+  const displayedIncome: Transaction[] = showAllIncome
+    ? incomeListForDisplay
+    : incomeListForDisplay.slice(0, 3);
+
+  const displayedExpense: Transaction[] = showAllExpense
+    ? expenseListForDisplay
+    : expenseListForDisplay.slice(0, 3);
+
+  // Loads the dashboard numbers from GET /api/dashboard
+  const fetchDashboardOverview = useCallback(async (): Promise<void> => {
+    try {
+      setLoading(true);
+
+      // The backend answers with the data itself (no { success, data } wrapper)
+      const response = await axios.get<DashboardApiData>(
+        `${BASE_URL}/dashboard`,
+        { headers: getAuthHeader() },
+      );
+      const data = response.data;
+
+      const monthlyIncome = Number(data.monthlyIncome || 0);
+      const monthlyExpense = Number(data.monthlyExpense || 0);
+
+      setOverviewMeta({
+        monthlyIncome,
+        monthlyExpense,
+        savings:
+          typeof data.savings !== "undefined"
+            ? Number(data.savings)
+            : monthlyIncome - monthlyExpense,
+        savingsRate:
+          typeof data.savingsRate !== "undefined" ? data.savingsRate : null,
+        spendByCategory: data.spendByCategory || {},
+        expenseDistribution: data.expenseDistribution || [],
+        recentTransactions: (data.recentTransactions || []).map(
+          normalizeRecent,
+        ),
+      });
+    } catch (err) {
+      console.error(
+        "Failed to fetch dashboard overview:",
+        axios.isAxiosError(err) ? (err.response?.data ?? err.message) : err,
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Load the overview on first render and again whenever the transaction
+  // list changes (after adding, editing, deleting, or refreshing), so the
+  // server numbers never go stale
+  useEffect(() => {
+    void fetchDashboardOverview();
+  }, [fetchDashboardOverview, outletTransactions]);
+
+  // Called by the modal's form. The modal already calls e.preventDefault().
+  const handleAddTransaction = async (): Promise<void> => {
+    const amount = parseFloat(newTransaction.amount);
+
+    // Ignore the submit when the required fields are missing or invalid
+    if (!newTransaction.description || !(amount > 0)) return;
+
+    try {
+      setLoading(true);
+
+      // Layout's addTransaction sends the request and reloads the list
+      await addTransaction({
+        type: newTransaction.type,
+        description: newTransaction.description,
+        amount,
+        category: newTransaction.category,
+        date: toIsoWithClientTime(newTransaction.date),
+      });
+
+      // Reset the form and close the modal
+      setNewTransaction(getEmptyForm());
+      setShowModal(false);
+    } catch (error) {
+      console.error("Failed to add transaction: ", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // TODO: build the page UI here. These are ready to use:
+  //   gaugeData, financialOverviewData, expenseChange, displayIncome,
+  //   displayExpenses, displaySavings, displayedIncome, displayedExpense,
+  //   plus the modal state (showModal, newTransaction, handleAddTransaction).
   return <div>Dashbroard</div>;
 }
