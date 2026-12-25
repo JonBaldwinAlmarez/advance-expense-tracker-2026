@@ -19,6 +19,7 @@ import type {
   Transaction,
   TransactionType,
 } from "../types/transaction";
+import { Plus } from "lucide-react";
 
 /* ---------- Types ---------- */
 
@@ -441,7 +442,16 @@ export default function Dashbroard() {
       <div className={dashboardStyles.headerContainer}>
         <div className={dashboardStyles.headerContainer}>
           <div>
-            <h1>Header 1</h1>
+            <h1 className={dashboardStyles.headerTitle}>Finance Board</h1>
+            <p className={dashboardStyles.headerSubtitle}>
+              Track you income an expenses
+            </p>
+            <button
+              onClick={() => setShowModal(true)}
+              className={dashboardStyles.addButton}>
+              <Plus size={20} />
+              Add Transaction
+            </button>
           </div>
         </div>
       </div>
