@@ -436,5 +436,15 @@ export default function Dashbroard() {
   //   gaugeData, financialOverviewData, expenseChange, displayIncome,
   //   displayExpenses, displaySavings, displayedIncome, displayedExpense,
   //   plus the modal state (showModal, newTransaction, handleAddTransaction).
-  return <div>Dashbroard</div>;
+  return (
+    <div className={dashboardStyles.container}>
+      <div className={dashboardStyles.headerContainer}>
+        <div className={dashboardStyles.headerContainer}>
+          <div>
+            <h1>Header 1</h1>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
