@@ -16,6 +16,7 @@ import type { TransactionForm } from "../components/AddTransactions";
 import type {
   ApiTransaction,
   LayoutOutletContext,
+  TimeFrame,
   Transaction,
   TransactionType,
 } from "../types/transaction";
@@ -433,6 +434,9 @@ export default function Dashbroard() {
     }
   };
 
+  // Every period the user can pick, in the order the buttons appear
+  const TIME_FRAMES: TimeFrame[] = ["daily", "weekly", "monthly"];
+
   // TODO: build the page UI here. These are ready to use:
   //   gaugeData, financialOverviewData, expenseChange, displayIncome,
   //   displayExpenses, displaySavings, displayedIncome, displayedExpense,
@@ -452,6 +456,21 @@ export default function Dashbroard() {
               <Plus size={20} />
               Add Transaction
             </button>
+          </div>
+
+          <div className={dashboardStyles.timeFrameContainer}>
+            <div className={dashboardStyles.timeFrameWrapper}>
+              {TIME_FRAMES.map((frame: TimeFrame) => (
+                <button
+                  key={frame}
+                  onClick={() => setTimeFrame(frame)}
+                  className={dashboardStyles.timeFrameButton(
+                    timeFrame === frame,
+                  )}>
+                  {frame.charAt(0).toLocaleUpperCase() + frame.slice(1)}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
