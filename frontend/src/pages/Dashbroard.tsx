@@ -11,7 +11,7 @@ import {
   calculateData,
   getPreviousTimeFrameRange,
   getTimeFrameRange,
-} from "../utils/timeFrameUtils";
+} from "../services/calculationFunction";
 import type { TransactionForm } from "../components/AddTransactions";
 import type {
   ApiTransaction,
