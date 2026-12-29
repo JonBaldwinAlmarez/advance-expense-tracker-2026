@@ -20,7 +20,13 @@ import type {
   Transaction,
   TransactionType,
 } from "../types/transaction";
-import { Plus, Wallet } from "lucide-react";
+import {
+  ArrowDown,
+  Plus,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import FinancialCard from "../components/FInancialCard";
 
 /* ---------- Types ---------- */
@@ -494,6 +500,31 @@ export default function Dashbroard() {
                   </span>
                   <span className={dashboardStyles.expenseBadge}>
                     -{formatCurrency(displayExpenses)}
+                  </span>
+                </div>
+              }
+            />
+
+            <FinancialCard
+              icon={
+                <div className={dashboardStyles.arrowDownIconContainer}>
+                  <ArrowDown className="w-5 h-5 text-orange-500" />
+                </div>
+              }
+              label={`${timeFrameRange.label} Expenses`}
+              value={`$${Math.round(displayExpenses).toLocaleString()}`}
+              additionalContent={
+                <div
+                  className={`flex items-center gap-1 mt-2 text-xs ${expenseChange >= 0 ? trendStyles.positive : trendStyles.negative}`}>
+                  {expenseChange >= 0 ? (
+                    <TrendingUp className="w-4 h-4" />
+                  ) : (
+                    <TrendingDown className="w-4 h-4" />
+                  )}
+                  <span>
+                    {Math.abs(expenseChange)} %{" "}
+                    {expenseChange >= 0 ? "increase" : "decrease"}{" "}
+                    {prevTimeFrameRange.label}
                   </span>
                 </div>
               }
