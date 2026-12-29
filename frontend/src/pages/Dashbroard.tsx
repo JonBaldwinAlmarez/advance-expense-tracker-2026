@@ -22,6 +22,8 @@ import type {
 } from "../types/transaction";
 import {
   ArrowDown,
+  BarChart2,
+  PiggyBank,
   Plus,
   TrendingDown,
   TrendingUp,
@@ -287,6 +289,19 @@ export default function Dashbroard() {
     return Math.round(((curr - prev) / prev) * 100);
   }, [prevTimeFrameData, displayExpenses]);
 
+  // Savings as a percent of income (0 when there is no income)
+  const savingsPercent: number =
+    displayIncome > 0 ? Math.round((displaySavings / displayIncome) * 100) : 0;
+
+  // Text under the expenses figure, e.g. "12% increase vs last month"
+  const previousLabel: string = prevTimeFrameRange.label.toLowerCase();
+  const expenseTrendText: string =
+    expenseChange === 0
+      ? `No change vs ${previousLabel}`
+      : `${Math.abs(expenseChange)}% ${
+          expenseChange > 0 ? "increase" : "decrease"
+        } vs ${previousLabel}`;
+
   // Expense pie chart data: the server's version for the monthly view,
   // otherwise totals per category from the filtered transactions
   const financialOverviewData = useMemo<ChartSlice[]>(() => {
@@ -484,7 +499,9 @@ export default function Dashbroard() {
             </div>
           </div>
 
+          {/* Summary cards: balance, expenses, and savings for the selected period */}
           <div className={dashboardStyles.summaryGrid}>
+            {/* Balance (income minus expenses) with income and expense badges */}
             <FinancialCard
               icon={
                 <div className={dashboardStyles.walletIconContainer}>
@@ -505,6 +522,7 @@ export default function Dashbroard() {
               }
             />
 
+            {/* Expenses with the change compared to the previous period */}
             <FinancialCard
               icon={
                 <div className={dashboardStyles.arrowDownIconContainer}>
@@ -512,20 +530,52 @@ export default function Dashbroard() {
                 </div>
               }
               label={`${timeFrameRange.label} Expenses`}
-              value={`$${Math.round(displayExpenses).toLocaleString()}`}
+              value={formatCurrency(displayExpenses)}
               additionalContent={
                 <div
-                  className={`flex items-center gap-1 mt-2 text-xs ${expenseChange >= 0 ? trendStyles.positive : trendStyles.negative}`}>
+                  className={`flex items-center gap-1 mt-2 text-xs ${
+                    expenseChange >= 0
+                      ? trendStyles.positive
+                      : trendStyles.negative
+                  }`}>
                   {expenseChange >= 0 ? (
                     <TrendingUp className="w-4 h-4" />
                   ) : (
                     <TrendingDown className="w-4 h-4" />
                   )}
-                  <span>
-                    {Math.abs(expenseChange)} %{" "}
-                    {expenseChange >= 0 ? "increase" : "decrease"}{" "}
-                    {prevTimeFrameRange.label}
-                  </span>
+                  <span>{expenseTrendText}</span>
+                </div>
+              }
+            />
+
+            {/* Savings with the percent of income saved */}
+            <FinancialCard
+              icon={
+                <div className={dashboardStyles.piggyBankIconContainer}>
+                  <PiggyBank className="w-5 h-5 text-violet-500" />
+                </div>
+              }
+              label={`${timeFrameRange.label} Savings`}
+              value={formatCurrency(displaySavings)}
+              additionalContent={
+                <div className="flex items-center gap-2 mt-2 text-xs text-violet-500">
+                  <div className="flex items-center gap-1">
+                    <BarChart2 className="w-4 h-4" />
+                    <span>{savingsPercent}% of income</span>
+                  </div>
+
+                  {/* The server's rate only describes the month, so show it only then */}
+                  {timeFrame === "monthly" &&
+                    typeof overviewMeta.savingsRate === "number" && (
+                      <span
+                        className={`px-2 py-1 rounded-full text-xs font-medium ${
+                          overviewMeta.savingsRate < 0
+                            ? trendStyles.negativeRate
+                            : trendStyles.positiveRate
+                        }`}>
+                        {overviewMeta.savingsRate}%
+                      </span>
+                    )}
                 </div>
               }
             />
