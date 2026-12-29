@@ -20,7 +20,8 @@ import type {
   Transaction,
   TransactionType,
 } from "../types/transaction";
-import { Plus } from "lucide-react";
+import { Plus, Wallet } from "lucide-react";
+import FinancialCard from "../components/FInancialCard";
 
 /* ---------- Types ---------- */
 
@@ -437,6 +438,10 @@ export default function Dashbroard() {
   // Every period the user can pick, in the order the buttons appear
   const TIME_FRAMES: TimeFrame[] = ["daily", "weekly", "monthly"];
 
+  // "$1,200" or "-$500" (the minus sign comes before the dollar sign)
+  const formatCurrency = (n: number): string =>
+    `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
+
   // TODO: build the page UI here. These are ready to use:
   //   gaugeData, financialOverviewData, expenseChange, displayIncome,
   //   displayExpenses, displaySavings, displayedIncome, displayedExpense,
@@ -471,6 +476,28 @@ export default function Dashbroard() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className={dashboardStyles.summaryGrid}>
+            <FinancialCard
+              icon={
+                <div className={dashboardStyles.walletIconContainer}>
+                  <Wallet className="w-5 h-5 text-cyan-500" />
+                </div>
+              }
+              label="Total Balance"
+              value={formatCurrency(displaySavings)}
+              additionalContent={
+                <div className="flex items-center gap-2 mt-2 text-sm">
+                  <span className={dashboardStyles.balanceBadge}>
+                    +{formatCurrency(displayIncome)}
+                  </span>
+                  <span className={dashboardStyles.expenseBadge}>
+                    -{formatCurrency(displayExpenses)}
+                  </span>
+                </div>
+              }
+            />
           </div>
         </div>
       </div>
