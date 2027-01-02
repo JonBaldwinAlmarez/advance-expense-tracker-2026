@@ -62,7 +62,7 @@ export default function GuageCard({
           <RadialBarChart
             data={[{ ...gauge, value: chartValue }]}
             cx="50%"
-            cy="40%"
+            cy="50%"
             startAngle={180}
             endAngle={0}
             innerRadius="70%"
@@ -101,12 +101,7 @@ export default function GuageCard({
             </text>
 
             <defs>
-              <linearGradient
-                id={gradientId}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={gradientStart} />
                 <stop offset="100%" stopColor={gradientEnd} />
               </linearGradient>
