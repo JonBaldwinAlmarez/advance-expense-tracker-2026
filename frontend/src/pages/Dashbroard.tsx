@@ -1,5 +1,6 @@
 import { useOutletContext } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import axios from "axios";
 import {
   dashboardStyles,
@@ -7,11 +8,13 @@ import {
   chartStyles,
 } from "../assets/dummyStyles";
 import { BASE_URL } from "../config/api";
+import { CATEGORY_ICONS } from "../constants/categoryIcons";
 import {
   calculateData,
   getPreviousTimeFrameRange,
   getTimeFrameRange,
 } from "../services/calculationFunction";
+import AddTransactions from "../components/AddTransactions";
 import type { TransactionForm } from "../components/AddTransactions";
 import type {
   ApiTransaction,
@@ -24,8 +27,6 @@ import {
   ArrowDown,
   BarChart2,
   ChevronDown,
-  TrendingUpIcon as ProfitIcon,
-  PieChart,
   ChevronUp,
   DollarSign,
   PieChartIcon,
@@ -36,9 +37,16 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import FinancialCard from "../components/FInancialCard";
+import FinancialCard from "../components/FinancialCard";
 import GuageCard from "../components/GuageCard";
-import { Cell, Legend, Pie, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+} from "recharts";
 
 /* ---------- Types ---------- */
 
@@ -91,6 +99,24 @@ type ChartSlice = {
   value: number;
 };
 
+/* ---------- Constants ---------- */
+
+// Every period the user can pick, in the order the buttons appear.
+// Outside the component so it is not rebuilt on every render.
+const TIME_FRAMES: TimeFrame[] = ["daily", "weekly", "monthly"];
+
+// Slice colors of the expense pie chart (repeats when there are more slices)
+const PIE_COLORS: string[] = [
+  "#06b6d4",
+  "#3b82f6",
+  "#0ea5e9",
+  "#8b5cf6",
+  "#f97316",
+  "#14b8a6",
+  "#eab308",
+  "#ec4899",
+];
+
 /* ---------- Helpers ---------- */
 
 // Authorization header. The token may be in either storage, depending on
@@ -102,6 +128,14 @@ const getAuthHeader = (): Record<string, string> => {
   // No trailing space after the token (the old code added one by mistake)
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
+
+// "$1,200" or "-$500" (the minus sign comes before the dollar sign)
+const formatCurrency = (n: number): string =>
+  `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
+
+// Icon for a category, with a dollar sign for categories we have no icon for
+const getCategoryIcon = (category: string): ReactNode =>
+  CATEGORY_ICONS[category] ?? <DollarSign className="w-4 h-4" />;
 
 // Today as YYYY-MM-DD in the user's LOCAL time zone
 // (toISOString() uses UTC, which is yesterday early in the morning here)
@@ -465,378 +499,382 @@ export default function Dashbroard() {
     }
   };
 
-  // Every period the user can pick, in the order the buttons appear
-  const TIME_FRAMES: TimeFrame[] = ["daily", "weekly", "monthly"];
-
-  // "$1,200" or "-$500" (the minus sign comes before the dollar sign)
-  const formatCurrency = (n: number): string =>
-    `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
-
-  // TODO: build the page UI here. These are ready to use:
-  //   gaugeData, financialOverviewData, expenseChange, displayIncome,
-  //   displayExpenses, displaySavings, displayedIncome, displayedExpense,
-  //   plus the modal state (showModal, newTransaction, handleAddTransaction).
   return (
-    <div className={dashboardStyles.container}>
+    // aria-busy tells screen readers the page is refreshing while loading
+    <div className={dashboardStyles.container} aria-busy={loading}>
+      {/* Header card: title, add button, and time frame buttons */}
       <div className={dashboardStyles.headerContainer}>
-        <div className={dashboardStyles.headerContainer}>
+        {/* Title on the left, Add button on the right */}
+        <div className={dashboardStyles.headerContent}>
           <div>
             <h1 className={dashboardStyles.headerTitle}>Finance Board</h1>
             <p className={dashboardStyles.headerSubtitle}>
-              Track you income an expenses
+              Track your income and expenses
             </p>
-            <button
-              onClick={() => setShowModal(true)}
-              className={dashboardStyles.addButton}>
-              <Plus size={20} />
-              Add Transaction
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowModal(true)}
+            className={dashboardStyles.addButton}>
+            <Plus size={20} />
+            Add Transaction
+          </button>
+        </div>
 
-          <div className={dashboardStyles.timeFrameContainer}>
-            <div className={dashboardStyles.timeFrameWrapper}>
-              {TIME_FRAMES.map((frame: TimeFrame) => (
-                <button
-                  key={frame}
-                  onClick={() => setTimeFrame(frame)}
-                  className={dashboardStyles.timeFrameButton(
-                    timeFrame === frame,
-                  )}>
-                  {frame.charAt(0).toLocaleUpperCase() + frame.slice(1)}
-                </button>
-              ))}
+        {/* Time frame buttons */}
+        <div className={dashboardStyles.timeFrameContainer}>
+          <div className={dashboardStyles.timeFrameWrapper}>
+            {TIME_FRAMES.map((frame) => (
+              <button
+                key={frame}
+                type="button"
+                onClick={() => setTimeFrame(frame)}
+                className={dashboardStyles.timeFrameButton(
+                  timeFrame === frame,
+                )}>
+                {frame.charAt(0).toUpperCase() + frame.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Summary cards: balance, expenses, and savings for the selected period */}
+      <div className={dashboardStyles.summaryGrid}>
+        {/* Balance (income minus expenses) with income and expense badges */}
+        <FinancialCard
+          icon={
+            <div className={dashboardStyles.walletIconContainer}>
+              <Wallet className="w-5 h-5 text-cyan-500" />
             </div>
-          </div>
+          }
+          label="Total Balance"
+          value={formatCurrency(displaySavings)}
+          additionalContent={
+            <div className="flex items-center gap-2 mt-2 text-sm">
+              <span className={dashboardStyles.balanceBadge}>
+                +{formatCurrency(displayIncome)}
+              </span>
+              <span className={dashboardStyles.expenseBadge}>
+                -{formatCurrency(displayExpenses)}
+              </span>
+            </div>
+          }
+        />
 
-          {/* Summary cards: balance, expenses, and savings for the selected period */}
-          <div className={dashboardStyles.summaryGrid}>
-            {/* Balance (income minus expenses) with income and expense badges */}
-            <FinancialCard
-              icon={
-                <div className={dashboardStyles.walletIconContainer}>
-                  <Wallet className="w-5 h-5 text-cyan-500" />
-                </div>
-              }
-              label="Total Balance"
-              value={formatCurrency(displaySavings)}
-              additionalContent={
-                <div className="flex items-center gap-2 mt-2 text-sm">
-                  <span className={dashboardStyles.balanceBadge}>
-                    +{formatCurrency(displayIncome)}
+        {/* Expenses with the change compared to the previous period */}
+        <FinancialCard
+          icon={
+            <div className={dashboardStyles.arrowDownIconContainer}>
+              <ArrowDown className="w-5 h-5 text-orange-500" />
+            </div>
+          }
+          label={`${timeFrameRange.label} Expenses`}
+          value={formatCurrency(displayExpenses)}
+          additionalContent={
+            <div
+              className={`flex items-center gap-1 mt-2 text-xs ${
+                expenseChange >= 0 ? trendStyles.positive : trendStyles.negative
+              }`}>
+              {expenseChange >= 0 ? (
+                <TrendingUp className="w-4 h-4" />
+              ) : (
+                <TrendingDown className="w-4 h-4" />
+              )}
+              <span>{expenseTrendText}</span>
+            </div>
+          }
+        />
+
+        {/* Savings with the percent of income saved */}
+        <FinancialCard
+          icon={
+            <div className={dashboardStyles.piggyBankIconContainer}>
+              <PiggyBank className="w-5 h-5 text-violet-500" />
+            </div>
+          }
+          label={`${timeFrameRange.label} Savings`}
+          value={formatCurrency(displaySavings)}
+          additionalContent={
+            <div className="flex items-center gap-2 mt-2 text-xs text-violet-500">
+              <div className="flex items-center gap-1">
+                <BarChart2 className="w-4 h-4" />
+                <span>{savingsPercent}% of income</span>
+              </div>
+
+              {/* The server's rate only describes the month, so show it only then */}
+              {timeFrame === "monthly" &&
+                typeof overviewMeta.savingsRate === "number" && (
+                  <span
+                    className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      overviewMeta.savingsRate < 0
+                        ? trendStyles.negativeRate
+                        : trendStyles.positiveRate
+                    }`}>
+                    {overviewMeta.savingsRate}%
                   </span>
-                  <span className={dashboardStyles.expenseBadge}>
-                    -{formatCurrency(displayExpenses)}
-                  </span>
-                </div>
-              }
-            />
+                )}
+            </div>
+          }
+        />
+      </div>
 
-            {/* Expenses with the change compared to the previous period */}
-            <FinancialCard
-              icon={
-                <div className={dashboardStyles.arrowDownIconContainer}>
-                  <ArrowDown className="w-5 h-5 text-orange-500" />
-                </div>
-              }
-              label={`${timeFrameRange.label} Expenses`}
-              value={formatCurrency(displayExpenses)}
-              additionalContent={
-                <div
-                  className={`flex items-center gap-1 mt-2 text-xs ${
-                    expenseChange >= 0
-                      ? trendStyles.positive
-                      : trendStyles.negative
-                  }`}>
-                  {expenseChange >= 0 ? (
-                    <TrendingUp className="w-4 h-4" />
-                  ) : (
-                    <TrendingDown className="w-4 h-4" />
-                  )}
-                  <span>{expenseTrendText}</span>
-                </div>
-              }
-            />
+      {/* Gauges: one card each for income, spent, and savings */}
+      <div className={dashboardStyles.gaugeGrid}>
+        {gaugeData.map((gauge) => (
+          <GuageCard
+            key={gauge.name}
+            gauge={gauge}
+            colorInfo={gauge.name}
+            timeFrameLabel={timeFrameRange.label}
+          />
+        ))}
+      </div>
 
-            {/* Savings with the percent of income saved */}
-            <FinancialCard
-              icon={
-                <div className={dashboardStyles.piggyBankIconContainer}>
-                  <PiggyBank className="w-5 h-5 text-violet-500" />
-                </div>
-              }
-              label={`${timeFrameRange.label} Savings`}
-              value={formatCurrency(displaySavings)}
-              additionalContent={
-                <div className="flex items-center gap-2 mt-2 text-xs text-violet-500">
-                  <div className="flex items-center gap-1">
-                    <BarChart2 className="w-4 h-4" />
-                    <span>{savingsPercent}% of income</span>
-                  </div>
-
-                  {/* The server's rate only describes the month, so show it only then */}
-                  {timeFrame === "monthly" &&
-                    typeof overviewMeta.savingsRate === "number" && (
-                      <span
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          overviewMeta.savingsRate < 0
-                            ? trendStyles.negativeRate
-                            : trendStyles.positiveRate
-                        }`}>
-                        {overviewMeta.savingsRate}%
-                      </span>
-                    )}
-                </div>
-              }
-            />
-          </div>
+      {/* Expense distribution pie - Hidden on mobile */}
+      <div className={dashboardStyles.pieChartContainer}>
+        <div className={dashboardStyles.pieChartHeader}>
+          <h3 className={dashboardStyles.pieChartTitle}>
+            <PieChartIcon className="w-6 h-6 text-teal-500" />
+            Expense Distribution
+            <span className={dashboardStyles.listSubtitle}>
+              {" "}
+              ({timeFrameRange.label})
+            </span>
+          </h3>
         </div>
 
-        {/* Gauges: one card each for income, spent, and savings */}
-        <div className={dashboardStyles.gaugeGrid}>
-          {gaugeData.map((gauge) => (
-            <GuageCard
-              key={gauge.name}
-              gauge={gauge}
-              colorInfo={gauge.name}
-              timeFrameLabel={timeFrameRange.label}
-            />
-          ))}
+        <div className={dashboardStyles.pieChartHeight}>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart className={chartStyles.pieChart}>
+              <Pie
+                data={financialOverviewData}
+                cx="50%"
+                cy="50%"
+                innerRadius={70}
+                outerRadius={110}
+                paddingAngle={2}
+                dataKey="value"
+                label={({
+                  name,
+                  percent,
+                }: {
+                  name?: string;
+                  percent?: number;
+                }) => `${name ?? ""}: ${Math.round((percent ?? 0) * 100)}%`}
+                labelLine={false}>
+                {financialOverviewData.map((entry, index) => (
+                  <Cell
+                    key={`cell-${entry.name}`}
+                    fill={PIE_COLORS[index % PIE_COLORS.length]}
+                    stroke="#fff"
+                    strokeWidth={2}
+                  />
+                ))}
+              </Pie>
+              <Tooltip
+                // value can be a string, number, or array, so convert it first
+                formatter={(value) =>
+                  [formatCurrency(Number(value)), "Amount"] as [string, string]
+                }
+                contentStyle={dashboardStyles.tooltipContent}
+                itemStyle={dashboardStyles.tooltipItem}
+              />
+              <Legend
+                layout="horizontal"
+                verticalAlign="bottom"
+                align="center"
+                formatter={(v: string) => (
+                  <span className={dashboardStyles.legendText}>{v}</span>
+                )}
+                iconSize={10}
+                iconType="circle"
+                wrapperStyle={dashboardStyles.legendWrapper}
+              />
+            </PieChart>
+          </ResponsiveContainer>
         </div>
+      </div>
 
-        {/* Expense distribution pie - Hidden on mobile */}
-        <div className={dashboardStyles.pieChartContainer}>
-          <div className={dashboardStyles.pieChartHeader}>
-            <h3 className={dashboardStyles.pieChartTitle}>
-              <PieChartIcon className="w-6 h-6 text-teal-500" />
-              Expense Distribution
+      {/* Recent income and expense lists */}
+      <div className={dashboardStyles.listsGrid}>
+        {/* Income Column */}
+        <div className={dashboardStyles.listContainer}>
+          <div className={dashboardStyles.listHeader}>
+            <h3 className={dashboardStyles.listTitle}>
+              <TrendingUp className="w-6 h-6 text-green-500" /> Recent Income{" "}
               <span className={dashboardStyles.listSubtitle}>
                 {" "}
                 ({timeFrameRange.label})
               </span>
             </h3>
+            <span className={dashboardStyles.incomeCountBadge}>
+              {incomeListForDisplay.length} records
+            </span>
           </div>
 
-          <div className={dashboardStyles.pieChartHeight}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart className={chartStyles.pieChart}>
-                <Pie
-                  data={financialOverviewData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={70}
-                  outerRadius={110}
-                  paddingAngle={2}
-                  dataKey="value"
-                  label={({ name, percent }) =>
-                    `${name}: ${Math.round(percent * 100)}%`
-                  }
-                  labelLine={false}>
-                  {financialOverviewData.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                      stroke="#fff"
-                      strokeWidth={2}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value) => [
-                    `$${Math.round(value).toLocaleString()}`,
-                    "Amount",
-                  ]}
-                  contentStyle={dashboardStyles.tooltipContent}
-                  itemStyle={dashboardStyles.tooltipItem}
-                />
-                <Legend
-                  layout="horizontal"
-                  verticalAlign="bottom"
-                  align="center"
-                  formatter={(v) => (
-                    <span className={dashboardStyles.legendText}>{v}</span>
+          <div className={dashboardStyles.transactionList}>
+            {displayedIncome.map((transaction) => (
+              <div
+                key={transaction.id}
+                className={dashboardStyles.incomeTransactionItem}>
+                <div className={dashboardStyles.transactionContent}>
+                  <div className={dashboardStyles.incomeIconContainer}>
+                    <span className="text-blue-600">
+                      {getCategoryIcon(transaction.category)}
+                    </span>
+                  </div>
+                  <div>
+                    <p className={dashboardStyles.transactionDescription}>
+                      {transaction.description}
+                    </p>
+                    <p className={dashboardStyles.transactionCategory}>
+                      {transaction.category}
+                    </p>
+                  </div>
+                </div>
+                <div className={dashboardStyles.transactionAmount}>
+                  <p className={dashboardStyles.incomeAmount}>
+                    +${Math.abs(transaction.amount).toLocaleString()}
+                  </p>
+                  <p className={dashboardStyles.transactionDate}>
+                    {new Date(transaction.date).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+            ))}
+
+            {/* Empty state */}
+            {incomeListForDisplay.length === 0 && (
+              <div className={dashboardStyles.emptyState}>
+                <div
+                  className={dashboardStyles.emptyIconContainer("bg-green-50")}>
+                  <DollarSign className="w-8 h-8 text-green-400" />
+                </div>
+                <p className={dashboardStyles.emptyText}>
+                  No income transactions
+                </p>
+              </div>
+            )}
+
+            {/* Show more / less */}
+            {incomeListForDisplay.length > 3 && (
+              <div className={dashboardStyles.viewAllContainer}>
+                <button
+                  type="button"
+                  onClick={() => setShowAllIncome((prev) => !prev)}
+                  className={dashboardStyles.viewAllButton}>
+                  {showAllIncome ? (
+                    <>
+                      <ChevronUp className="w-5 h-5" />
+                      Show Less
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-5 h-5" />
+                      View All Income ({incomeListForDisplay.length})
+                    </>
                   )}
-                  iconSize={10}
-                  iconType="circle"
-                  wrapperStyle={dashboardStyles.legendWrapper}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className={dashboardStyles.listsGrid}>
-          {/* Income Column */}
-          <div className={dashboardStyles.listContainer}>
-            <div className={dashboardStyles.listHeader}>
-              <h3 className={dashboardStyles.listTitle}>
-                <ProfitIcon className="w-6 h-6 text-green-500" /> Recent Income{" "}
-                <span className={dashboardStyles.listSubtitle}>
-                  {" "}
-                  ({timeFrameRange.label})
-                </span>
-              </h3>
-              <span className={dashboardStyles.incomeCountBadge}>
-                {incomeListForDisplay.length} records
+        {/* Expense Column */}
+        <div className={dashboardStyles.listContainer}>
+          <div className={dashboardStyles.listHeader}>
+            <h3 className={dashboardStyles.listTitle}>
+              <ArrowDown className="w-6 h-6 text-orange-500" /> Recent Expenses{" "}
+              <span className={dashboardStyles.listSubtitle}>
+                {" "}
+                ({timeFrameRange.label})
               </span>
-            </div>
-
-            <div className={dashboardStyles.transactionList}>
-              {displayedIncome.map((transaction) => {
-                const IconComponent =
-                  INCOME_CATEGORY_ICONS[transaction.category] ||
-                  INCOME_CATEGORY_ICONS.Other;
-                return (
-                  <div
-                    key={transaction.id}
-                    className={dashboardStyles.incomeTransactionItem}>
-                    <div className={dashboardStyles.transactionContent}>
-                      <div className={dashboardStyles.incomeIconContainer}>
-                        {IconComponent}
-                      </div>
-                      <div>
-                        <p className={dashboardStyles.transactionDescription}>
-                          {transaction.description}
-                        </p>
-                        <p className={dashboardStyles.transactionCategory}>
-                          {transaction.category}
-                        </p>
-                      </div>
-                    </div>
-                    <div className={dashboardStyles.transactionAmount}>
-                      <p className={dashboardStyles.incomeAmount}>
-                        +${Math.abs(transaction.amount).toLocaleString()}
-                      </p>
-                      <p className={dashboardStyles.transactionDate}>
-                        {new Date(transaction.date).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {incomeListForDisplay.length === 0 && (
-                <div className={dashboardStyles.emptyState}>
-                  <div
-                    className={dashboardStyles.emptyIconContainer(
-                      "bg-green-50",
-                    )}>
-                    <DollarSign className="w-8 h-8 text-green-400" />
-                  </div>
-                  <p className={dashboardStyles.emptyText}>
-                    No income transactions
-                  </p>
-                </div>
-              )}
-
-              {incomeListForDisplay.length > 3 && (
-                <div className={dashboardStyles.viewAllContainer}>
-                  <button
-                    onClick={() => setShowAllIncome(!showAllIncome)}
-                    className={dashboardStyles.viewAllButton}>
-                    {showAllIncome ? (
-                      <>
-                        <ChevronUp className="w-5 h-5" />
-                        Show Less
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-5 h-5" />
-                        View All Income ({incomeListForDisplay.length})
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
+            </h3>
+            <span className={dashboardStyles.expenseCountBadge}>
+              {expenseListForDisplay.length} records
+            </span>
           </div>
 
-          {/* Expense Column */}
-          <div className={dashboardStyles.listContainer}>
-            <div className={dashboardStyles.listHeader}>
-              <h3 className="text-lg md:text-xl lg:text-xl xl:text-xl font-bold text-gray-800 md:mt-3 mt-3 flex items-center gap-3">
-                <ArrowDown className="w-6 h-6 text-orange-500" /> Recent
-                Expenses{" "}
-                <span className={dashboardStyles.listSubtitle}>
-                  {" "}
-                  ({timeFrameRange.label})
-                </span>
-              </h3>
-              <span className={dashboardStyles.expenseCountBadge}>
-                {expenseListForDisplay.length} records
-              </span>
-            </div>
-
-            <div className={dashboardStyles.transactionList}>
-              {displayedExpense.map((transaction) => {
-                const IconComponent =
-                  EXPENSE_CATEGORY_ICONS[transaction.category] ||
-                  EXPENSE_CATEGORY_ICONS.Other;
-                return (
-                  <div
-                    key={transaction.id}
-                    className={dashboardStyles.expenseTransactionItem}>
-                    <div className={dashboardStyles.transactionContent}>
-                      <div className={dashboardStyles.expenseIconContainer}>
-                        {IconComponent}
-                      </div>
-                      <div>
-                        <p className={dashboardStyles.transactionDescription}>
-                          {transaction.description}
-                        </p>
-                        <p className={dashboardStyles.transactionCategory}>
-                          {transaction.category}
-                        </p>
-                      </div>
-                    </div>
-                    <div className={dashboardStyles.transactionAmount}>
-                      <p className={dashboardStyles.expenseAmount}>
-                        -${Math.abs(transaction.amount).toLocaleString()}
-                      </p>
-                      <p className={dashboardStyles.transactionDate}>
-                        {new Date(transaction.date).toLocaleDateString()}
-                      </p>
-                    </div>
+          <div className={dashboardStyles.transactionList}>
+            {displayedExpense.map((transaction) => (
+              <div
+                key={transaction.id}
+                className={dashboardStyles.expenseTransactionItem}>
+                <div className={dashboardStyles.transactionContent}>
+                  <div className={dashboardStyles.expenseIconContainer}>
+                    <span className="text-blue-600">
+                      {getCategoryIcon(transaction.category)}
+                    </span>
                   </div>
-                );
-              })}
-
-              {expenseListForDisplay.length === 0 && (
-                <div className={dashboardStyles.emptyState}>
-                  <div
-                    className={dashboardStyles.emptyIconContainer(
-                      "bg-orange-50",
-                    )}>
-                    <ShoppingCart className="w-8 h-8 text-orange-400" />
+                  <div>
+                    <p className={dashboardStyles.transactionDescription}>
+                      {transaction.description}
+                    </p>
+                    <p className={dashboardStyles.transactionCategory}>
+                      {transaction.category}
+                    </p>
                   </div>
-                  <p className={dashboardStyles.emptyText}>
-                    No expense transactions
+                </div>
+                <div className={dashboardStyles.transactionAmount}>
+                  <p className={dashboardStyles.expenseAmount}>
+                    -${Math.abs(transaction.amount).toLocaleString()}
+                  </p>
+                  <p className={dashboardStyles.transactionDate}>
+                    {new Date(transaction.date).toLocaleDateString()}
                   </p>
                 </div>
-              )}
+              </div>
+            ))}
 
-              {expenseListForDisplay.length > 3 && (
-                <div className={dashboardStyles.viewAllContainer}>
-                  <button
-                    onClick={() => setShowAllExpense(!showAllExpense)}
-                    className={dashboardStyles.viewAllButton}>
-                    {showAllExpense ? (
-                      <>
-                        <ChevronUp className="w-5 h-5" />
-                        Show Less
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-5 h-5" />
-                        View All Expenses ({expenseListForDisplay.length})
-                      </>
-                    )}
-                  </button>
+            {/* Empty state */}
+            {expenseListForDisplay.length === 0 && (
+              <div className={dashboardStyles.emptyState}>
+                <div
+                  className={dashboardStyles.emptyIconContainer(
+                    "bg-orange-50",
+                  )}>
+                  <ShoppingCart className="w-8 h-8 text-orange-400" />
                 </div>
-              )}
-            </div>
+                <p className={dashboardStyles.emptyText}>
+                  No expense transactions
+                </p>
+              </div>
+            )}
+
+            {/* Show more / less */}
+            {expenseListForDisplay.length > 3 && (
+              <div className={dashboardStyles.viewAllContainer}>
+                <button
+                  type="button"
+                  onClick={() => setShowAllExpense((prev) => !prev)}
+                  className={dashboardStyles.viewAllButton}>
+                  {showAllExpense ? (
+                    <>
+                      <ChevronUp className="w-5 h-5" />
+                      Show Less
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-5 h-5" />
+                      View All Expenses ({expenseListForDisplay.length})
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* The "add transaction" modal (renders nothing while closed) */}
+      <AddTransactions
+        showModal={showModal}
+        setShowModal={setShowModal}
+        newTransaction={newTransaction}
+        setNewTransaction={setNewTransaction}
+        handleAddTransaction={handleAddTransaction}
+      />
     </div>
   );
 }
