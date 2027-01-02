@@ -15,6 +15,7 @@ import Login from "./components/Login";
 import Signup from "./components/Signup";
 import { BASE_URL } from "./config/api";
 import type { User } from "./types/user";
+import Income from "./pages/Income";
 
 /* ---------- Types ---------- */
 
@@ -222,6 +223,7 @@ function App() {
             </ProtectedRoute>
           }>
           <Route path="/" element={<Dashbroard />} />
+          <Route path="income" element={<Income />} />
         </Route>
 
         {/* Any unknown address goes to the dashboard */}
