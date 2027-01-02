@@ -3,7 +3,7 @@
 export type TransactionType = "income" | "expense";
 
 // Period used to filter the transaction list
-export type TimeFrame = "daily" | "weekly" | "monthly";
+export type TimeFrame = "daily" | "weekly" | "monthly" | "yearly";
 
 // One income or expense exactly as the API sends it (fields vary by endpoint)
 export type ApiTransaction = {

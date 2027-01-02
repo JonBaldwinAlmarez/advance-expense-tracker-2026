@@ -2,8 +2,8 @@ import type { Transaction, TimeFrame } from "../types/transaction";
 
 /* ---------- Types ---------- */
 
-// The app's TimeFrame has no "yearly", but these helpers support it.
-export type ChartTimeFrame = TimeFrame | "yearly";
+// Chart-specific name for the shared period options.
+export type ChartTimeFrame = TimeFrame;
 
 // Start, end, and display name of a period.
 export type TimeFrameRange = {
