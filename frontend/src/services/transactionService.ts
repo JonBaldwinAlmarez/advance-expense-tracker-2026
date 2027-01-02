@@ -18,7 +18,8 @@ import type {
 
 // Authorization header built from the saved token
 const getAuthHeaders = (): Record<string, string> => {
-  const token = localStorage.getItem("token");
+  const token =
+    localStorage.getItem("token") ?? sessionStorage.getItem("token");
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
