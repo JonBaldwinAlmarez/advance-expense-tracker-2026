@@ -30,6 +30,7 @@ import {
   Wallet,
 } from "lucide-react";
 import FinancialCard from "../components/FInancialCard";
+import GuageCard from "../components/GuageCard";
 
 /* ---------- Types ---------- */
 
@@ -580,6 +581,18 @@ export default function Dashbroard() {
               }
             />
           </div>
+        </div>
+
+        {/* Gauges: one card each for income, spent, and savings */}
+        <div className={dashboardStyles.gaugeGrid}>
+          {gaugeData.map((gauge) => (
+            <GuageCard
+              key={gauge.name}
+              gauge={gauge}
+              colorInfo={gauge.name}
+              timeFrameLabel={timeFrameRange.label}
+            />
+          ))}
         </div>
       </div>
     </div>
